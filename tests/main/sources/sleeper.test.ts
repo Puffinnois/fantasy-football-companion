@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createSleeperClient, SleeperHttpError } from '@main/sources/sleeper'
+import * as po from '../../fixtures/playoffs'
 import * as fx from '../../fixtures/sleeper'
 
 function fakeFetch(responses: Array<{ status: number; body?: unknown }>): typeof fetch {
@@ -162,6 +163,24 @@ describe('createSleeperClient', () => {
       'https://api.sleeper.app/v1/players/nfl/trending/add?lookback_hours=24&limit=100',
       expect.anything()
     )
+  })
+
+  it('reads both brackets and answers [] before they are published', async () => {
+    const fetchImpl = fakeFetch([
+      { status: 200, body: po.winnersBracket },
+      { status: 200, body: po.losersBracket },
+      { status: 200, body: null },
+      { status: 404 }
+    ])
+    const client = createSleeperClient({ fetchImpl, baseUrl: 'https://example.test/v1' })
+    expect(await client.getWinnersBracket('L1')).toEqual(po.winnersBracket)
+    expect(await client.getLosersBracket('L1')).toEqual(po.losersBracket)
+    expect(vi.mocked(fetchImpl).mock.calls.map((c) => c[0])).toEqual([
+      'https://example.test/v1/league/L1/winners_bracket',
+      'https://example.test/v1/league/L1/losers_bracket'
+    ])
+    expect(await client.getWinnersBracket('L1')).toEqual([])
+    expect(await client.getLosersBracket('L1')).toEqual([])
   })
 
   it('getMatchups treats a 404 as an empty week and throws on other errors', async () => {

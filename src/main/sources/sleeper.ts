@@ -1,4 +1,5 @@
 import type {
+  SleeperBracketMatch,
   SleeperLeague,
   SleeperLeagueUser,
   SleeperMatchup,
@@ -28,6 +29,10 @@ export interface SleeperClient {
   getStats(season: string, week: number, idp: boolean): Promise<SleeperStatRow[] | null>
   /** Weekly matchups (documented endpoint); `[]` for a week Sleeper has none for yet (playoffs before the bracket). */
   getMatchups(leagueId: string, week: number): Promise<SleeperMatchup[]>
+  /** Playoff bracket (documented endpoint); `[]` until Sleeper publishes it. */
+  getWinnersBracket(leagueId: string): Promise<SleeperBracketMatch[]>
+  /** The consolation bracket, same shape; match ids start again at 1. */
+  getLosersBracket(leagueId: string): Promise<SleeperBracketMatch[]>
   /** Most-added players across all Sleeper leagues over the last 24 h (slice 6c spec §5.1). */
   getTrendingAdds(): Promise<SleeperTrendingPlayer[]>
 }
@@ -118,6 +123,14 @@ export function createSleeperClient(options: SleeperClientOptions = {}): Sleeper
     getMatchups: async (leagueId, week) =>
       (await getJson<SleeperMatchup[]>(
         `/league/${encodeURIComponent(leagueId)}/matchups/${week}`
+      )) ?? [],
+    getWinnersBracket: async (leagueId) =>
+      (await getJson<SleeperBracketMatch[]>(
+        `/league/${encodeURIComponent(leagueId)}/winners_bracket`
+      )) ?? [],
+    getLosersBracket: async (leagueId) =>
+      (await getJson<SleeperBracketMatch[]>(
+        `/league/${encodeURIComponent(leagueId)}/losers_bracket`
       )) ?? [],
     getTrendingAdds: () =>
       getJsonRequired<SleeperTrendingPlayer[]>(
