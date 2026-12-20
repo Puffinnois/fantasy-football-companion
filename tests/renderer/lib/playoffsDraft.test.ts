@@ -37,13 +37,23 @@ const CASES: [string, NewBracketInput][] = [
       consolation: 'firstRoundLosers'
     })
   ],
-  ['teams left out', input(6, { consolation: 'leftOut' })]
+  ['teams left out', input(6, { consolation: 'leftOut' })],
+  ['byes into a points round', input(12, { weeksPerRound: [1, 1, 1], pointsRounds: { 2: 2 } })],
+  [
+    'byes into a points round, with teams left out',
+    input(12, {
+      weeksPerRound: [1, 1, 1],
+      pointsRounds: { 2: 2 },
+      consolation: 'leftOut'
+    })
+  ]
 ]
 
 describe('playoffsDraft', () => {
   it.each(CASES)('reads the options back from a generated bracket: %s', (_, i) => {
     const b = bracketOf(i)
     expect(draftOf(b)).toEqual(i)
+    expect(fieldOf(b)).toEqual(i.rosterIds)
     expect(fieldOf(b)).toEqual(mainField(b))
     // What is untouched builds the same bracket, so nothing is dirty.
     expect(sameDraft(draftOf(b), draftOf(bracketOf(draftOf(b))))).toBe(true)
@@ -54,6 +64,9 @@ describe('playoffsDraft', () => {
     expect(mySeed(b, 4)).toEqual({ seed: 4, of: 6 })
     expect(mySeed(b, 9)).toBeNull()
     expect(mySeed({ ...b, seedsKnown: false }, 4)).toBeNull()
+    // A bye into a points round: no match names the team.
+    const bye = bracketOf(input(12, { weeksPerRound: [1, 1, 1], pointsRounds: { 2: 2 } }))
+    expect(mySeed(bye, 4)).toEqual({ seed: 4, of: 12 })
   })
 
   it('plans the rounds a field needs', () => {

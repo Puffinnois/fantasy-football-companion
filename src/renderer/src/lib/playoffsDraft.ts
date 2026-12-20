@@ -27,14 +27,25 @@ function placedIn(bracket: Bracket, section: BracketSection): Set<number> {
   return out
 }
 
-/** The main section's teams in seed order, as the engine counts them (`mainField` in main). */
+/**
+ * The main section's teams in seed order, by the engine's rule (`mainField` in
+ * src/main/playoffs/generate.ts, which the renderer cannot import; a test compares the two). A
+ * points round has no slots, so teams that enter in one are found otherwise: a field that opens on
+ * points is everyone not placed in the consolation, and byes into a points round 2 are the seeds
+ * above the lowest one placed.
+ */
 export function fieldOf(bracket: Bracket): number[] {
-  const opensOnPoints = sectionRounds(bracket, 'main')[0]?.kind === 'points'
-  const placed = placedIn(bracket, opensOnPoints ? 'consolation' : 'main')
-  return [...bracket.entrants]
-    .sort((a, b) => a.seed - b.seed)
-    .map((e) => e.rosterId)
-    .filter((id) => placed.has(id) !== opensOnPoints)
+  const [first, second] = sectionRounds(bracket, 'main')
+  const entrants = [...bracket.entrants].sort((a, b) => a.seed - b.seed)
+  const placed = placedIn(bracket, first?.kind === 'points' ? 'consolation' : 'main')
+  const named = entrants.filter((e) => placed.has(e.rosterId))
+  const field =
+    first?.kind === 'points'
+      ? entrants.filter((e) => !placed.has(e.rosterId))
+      : second?.kind === 'points'
+        ? entrants.filter((e) => e.seed <= Math.max(...named.map((n) => n.seed)))
+        : named
+  return field.map((e) => e.rosterId)
 }
 
 /** My team's place in the field, for the masthead; null when out of it or seeds are unknown. */
