@@ -22,12 +22,14 @@ const MAX_ENTRANTS = 32
 const MAX_ROUNDS = 12
 const MAX_MATCHES = 64
 const MAX_NAME = 80
-const MAX_NOTE = 200
-const MAX_POINTS = 1_000
+// As wide as the app's own share codes allow, so what it can save it can also publish.
+const MAX_BRACKET_NAME = 200
+const MAX_NOTE = 1_000
+const MAX_POINTS = 100_000
 const MAX_TIEBREAK = 10_000
 
 /** Starts with a letter or digit, so a key such as `__proto__` never passes. */
-const ID = /^[A-Za-z0-9][\w:.#/-]{0,63}$/
+const ID = /^[A-Za-z0-9][\w:.#/-]{0,99}$/
 const SLEEPER_ID = /^[0-9]{1,24}$/
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/
 
@@ -68,12 +70,12 @@ export function boolean(value: unknown, path: string): boolean {
 export const optionalBoolean = (value: unknown, path: string): boolean | undefined =>
   value === undefined ? undefined : boolean(value, path)
 
-/** A one-line text: trimmed, not empty, no control characters. */
+/** A short text: trimmed, not empty, no control characters except a pasted tab or line break. */
 export function text(value: unknown, path: string, max = MAX_NAME): string {
   if (typeof value !== 'string') fail(path, 'must be a text')
   const trimmed = value.trim()
   if (!trimmed || trimmed.length > max) fail(path, `must have 1 to ${max} characters`)
-  if (/\p{Cc}/u.test(trimmed)) fail(path, 'must not have control characters')
+  if (/[^\P{Cc}\t\n\r]/u.test(trimmed)) fail(path, 'must not have control characters')
   return trimmed
 }
 
@@ -279,7 +281,7 @@ function bracket(value: unknown, path: string): Bracket {
     id: id(o.id, `${path}.id`),
     leagueId: sleeperId(o.leagueId, `${path}.leagueId`),
     season: integer(o.season, `${path}.season`, 2000, 2100),
-    name: text(o.name, `${path}.name`),
+    name: text(o.name, `${path}.name`, MAX_BRACKET_NAME),
     source,
     official: boolean(o.official, `${path}.official`),
     entrants,
@@ -313,14 +315,54 @@ function checkSlot(
   } else if ('qualifier' in from) {
     const q = from.qualifier
     const source = rounds.find((r) => r.section === q.section && r.index === q.round)
-    if (source?.kind !== 'points' || q.rank > (source.advance ?? 0) || !feeds(q.section, q.round)) {
-      fail(path, 'must be a place that goes through an earlier points round')
+    if (source?.kind !== 'points' || !feeds(q.section, q.round)) {
+      fail(path, 'must be a place of an earlier points round')
     }
+    // The consolation also takes teams the main round knocked out: the ranks below its cut.
+    const last =
+      into.section === 'consolation' && q.section === 'main'
+        ? mainTeamsIn(q.round, entrants, rounds, matches)
+        : (source.advance ?? 0)
+    if (q.rank > last) fail(path, `must be one of the first ${last} places of that round`)
   } else {
     const sourceId = 'winnerOf' in from ? from.winnerOf : from.loserOf
     const source = matches.find((m) => m.id === sourceId)
     if (!source || !feeds(source.section, source.round)) fail(path, 'must be an earlier match')
   }
+}
+
+/**
+ * How many teams play in a main round. Everyone starts there but the teams placed straight into the
+ * consolation; a first-round bye has no slot of its own when a points round comes next.
+ */
+function mainTeamsIn(
+  index: number,
+  entrants: Bracket['entrants'],
+  rounds: BracketRound[],
+  matches: BracketMatch[]
+): number {
+  const elsewhere = new Set<number>()
+  for (const m of matches) {
+    if (m.section !== 'consolation') continue
+    for (const s of [m.a, m.b]) {
+      const team = knownTeam(s, entrants)
+      if (team !== null) elsewhere.add(team)
+    }
+  }
+  let teams = entrants.length - elsewhere.size
+  const main = rounds.filter((r) => r.section === 'main').sort((a, b) => a.index - b.index)
+  for (const round of main) {
+    if (round.index === index) break
+    if (round.kind === 'points') teams = round.advance ?? 0
+    else {
+      // Every match knocks one team out, except those between teams that had already lost.
+      teams -= matches.filter(
+        (m) =>
+          m.section === 'main' && m.round === round.index && !('loserOf' in m.a && 'loserOf' in m.b)
+      ).length
+    }
+  }
+  return teams
 }
 
 function challenge(value: unknown, path: string, of: Bracket): ChallengeSettings {
@@ -390,7 +432,9 @@ export function entryPicks(value: unknown, of: Bracket): SaveEntryRequest {
     const at = `picks.${matchId}`
     const target = of.matches.find((m) => m.id === matchId && m.section === 'main')
     if (!target) fail(at, 'must be a main match of the bracket')
-    const known = [target.a, target.b].map((s) => knownTeam(s, of))
+    // Re-seeding pairs every round after the first afresh, whatever its slots say.
+    const repaired = of.format.reseed && target.round > 1
+    const known = [target.a, target.b].map((s) => (repaired ? null : knownTeam(s, of.entrants)))
     const possible = known.every((t) => t !== null) ? known.includes(pick as number) : true
     if (!teams.has(pick as number) || !possible) fail(at, 'must be a team of that match')
     picks[matchId] = pick as number
@@ -424,8 +468,8 @@ function entriesOf(value: unknown, path: string): [string, unknown][] {
 }
 
 /** The team of a slot that depends on no result; null otherwise. */
-function knownTeam(from: Slot, of: Bracket): number | null {
+function knownTeam(from: Slot, entrants: Bracket['entrants']): number | null {
   if ('rosterId' in from) return from.rosterId
-  if ('seed' in from) return of.entrants.find((e) => e.seed === from.seed)?.rosterId ?? null
+  if ('seed' in from) return entrants.find((e) => e.seed === from.seed)?.rosterId ?? null
   return null
 }

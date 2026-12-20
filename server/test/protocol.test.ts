@@ -164,7 +164,7 @@ describe('payload checks', () => {
     ['week 19', edit((p) => (p.bracket.rounds[0].weeks = [19]))],
     ['three weeks', edit((p) => (p.bracket.rounds[0].weeks = [14, 15, 16]))],
     ['a points round without a cut', edit((p) => (p.bracket.rounds[0].kind = 'points'))],
-    ['a long name', edit((p) => (p.bracket.name = 'x'.repeat(81)))],
+    ['a long name', edit((p) => (p.bracket.name = 'x'.repeat(201)))],
     ['a control character', edit((p) => (p.bracket.name = 'a\u0000b'))],
     ['a text for a number', edit((p) => (p.bracket.revision = '1' as never))],
     ['an unknown lineup rule', edit((p) => (p.bracket.format.lineup = 'best' as never))],
