@@ -124,7 +124,7 @@ describe('Playoffs online: availability and signing in', () => {
     fireEvent.click(button('Sign in with Sleeper'))
     expect((await screen.findByTestId('sign-in-code')).textContent).toBe('FC-4821')
     const part = within(await section())
-    expect(part.getByText(/Cook Book FC-4821/)).toBeTruthy()
+    expect(part.getByText(/Replace it with the code, “FC-4821”/)).toBeTruthy()
     expect(part.getByText(/5 tries left/)).toBeTruthy()
 
     online.signInCheck.mockImplementationOnce(() => {

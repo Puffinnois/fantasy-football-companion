@@ -57,13 +57,15 @@ function SignIn({ online, busy, actions }: Props): React.JSX.Element {
           </div>
           <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-[1.4] text-fg-2">
             <li>
-              In Sleeper, open this league and edit your team name. Add the code to it, for example
-              “{[verification.teamName, verification.code].filter(Boolean).join(' ')}”.
+              In Sleeper, open this league and edit your team name. Replace it with the code,{' '}
+              {`“${verification.code}”`}, or add the code to a short name. Sleeper cuts names at 30
+              characters, so a long name leaves no room for it.
             </li>
             <li>Come back here and press Check.</li>
             <li>
               Then change the name back
-              {verification.teamName ? ` to “${verification.teamName}”` : ''}.
+              {verification.teamName ? ` to “${verification.teamName}”` : ''}. Sleeper posts each
+              name change in the league chat.
             </li>
           </ol>
           <div className="flex flex-wrap items-center gap-2">
