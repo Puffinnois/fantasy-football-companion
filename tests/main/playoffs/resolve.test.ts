@@ -369,6 +369,87 @@ describe('points rounds', () => {
   })
 })
 
+describe('byes into a points round', () => {
+  const options = { weeksPerRound: [1, 1, 1], pointsRounds: { 2: 2 } }
+  const byesOf = (r: ResolvedBracket, section: string, round: number): number[] =>
+    r.byes.filter((x) => x.section === section && x.round === round).map((x) => x.rosterId)
+  const rowsOf = (r: ResolvedBracket, i = 0): (number | null)[] =>
+    r.pointsRounds[i].rows.map((x) => x.rosterId)
+
+  it('has the bye teams join the first-round winners', () => {
+    const r = resolveBracket(generate(12, options), chalk(12), ctx(18))
+    expect(byesOf(r, 'main', 1)).toEqual([1, 2, 3, 4])
+    expect(r.byes).toHaveLength(4)
+    expect(rowsOf(r)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(r.pointsRounds[0].rows.filter((x) => x.advanced)).toHaveLength(2)
+    expect(teams(match(r, 'main-r3-m1'))).toEqual([1, 2])
+    expect(r.places.map((p) => p.rosterId)).toEqual([1, 2])
+  })
+
+  it('knows the size of the points round before the winners', () => {
+    const r = resolveBracket(generate(12, options), [], ctx(15))
+    expect(byesOf(r, 'main', 1)).toEqual([1, 2, 3, 4])
+    expect(rowsOf(r)).toEqual(new Array(8).fill(null))
+  })
+
+  it('gives new byes when head-to-head play follows', () => {
+    // 12 teams → 8 → top 6 by points → two byes → 4 → 2 (weeks 14 to 18).
+    const b = generate(12, {
+      startWeek: 14,
+      weeksPerRound: [1, 1, 1, 1, 1],
+      pointsRounds: { 2: 6 }
+    })
+    const first = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, 100 - i]))
+    const cut = { 1: 10, 2: 20, 3: 30, 4: 40, 5: 50, 6: 60, 7: 70, 8: 80 }
+    const r = resolveBracket(b, [...week(14, first), ...week(15, cut)], ctx(16))
+    expect(rowsOf(r)).toEqual([8, 7, 6, 5, 4, 3, 2, 1])
+    expect(byesOf(r, 'main', 1)).toEqual([1, 2, 3, 4])
+    expect(byesOf(r, 'main', 3)).toEqual([7, 8])
+    expect(teams(match(r, 'main-r3-m1'))).toEqual([5, 4])
+    expect(teams(match(r, 'main-r3-m2'))).toEqual([6, 3])
+  })
+
+  it('re-seeds after the points round', () => {
+    const b = generate(
+      12,
+      { startWeek: 14, weeksPerRound: [1, 1, 1, 1], pointsRounds: { 2: 4 } },
+      { reseed: true }
+    )
+    const first = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, 100 - i]))
+    const cut = { 1: 10, 2: 20, 3: 30, 4: 80, 5: 70, 6: 60, 7: 5, 8: 50 }
+    const r = resolveBracket(b, [...week(14, first), ...week(15, cut)], ctx(16))
+    expect(teams(match(r, 'main-r3-m1'))).toEqual([4, 8])
+    expect(teams(match(r, 'main-r3-m2'))).toEqual([5, 6])
+  })
+
+  it('keeps a left-out consolation apart, whether it opens on matches or on points', () => {
+    const matches = generate(12, {
+      ...options,
+      consolation: 'leftOut',
+      leftOut: [13, 14, 15]
+    })
+    const a = resolveBracket(matches, chalk(15), ctx(18))
+    expect(rowsOf(a)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(byesOf(a, 'main', 1)).toEqual([1, 2, 3, 4])
+    expect(byesOf(a, 'consolation', 1)).toEqual([13])
+
+    const leftOut = Array.from({ length: 10 }, (_, i) => i + 7)
+    const points = generate(6, { ...options, consolation: 'leftOut', leftOut })
+    const c = resolveBracket(points, chalk(16), ctx(18))
+    expect(byesOf(c, 'main', 1)).toEqual([1, 2])
+    expect(rowsOf(c)).toEqual([1, 2, 3, 4])
+    expect(rowsOf(c, 1)).toEqual(leftOut)
+  })
+
+  it('feeds a consolation that opens on points with the round-1 losers only', () => {
+    // Six losers and two weeks left: 6 → 2 by points, then a final.
+    const b = generate(14, { ...options, consolation: 'firstRoundLosers' })
+    const r = resolveBracket(b, chalk(14), ctx(18))
+    expect(byesOf(r, 'main', 1)).toEqual([1, 2])
+    expect(rowsOf(r, 1)).toEqual([9, 10, 11, 12, 13, 14])
+  })
+})
+
 describe('re-seeding', () => {
   // Seed 6 beats 3 and seed 4 beats 5: a fixed bracket would send 4 to seed 1.
   const first = week(15, { 1: 0, 2: 0, 3: 80, 4: 100, 5: 90, 6: 120 })

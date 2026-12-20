@@ -176,6 +176,29 @@ describe('generateBracket', () => {
     })
   })
 
+  describe('mainField with byes into a points round', () => {
+    const options = { weeksPerRound: [1, 1, 1], pointsRounds: { 2: 2 } }
+
+    it('keeps the teams with a bye', () => {
+      expect(mainField(generate(12, options))).toEqual(ids(12))
+    })
+
+    it('leaves out the teams of the consolation, with or without slots there', () => {
+      const few = generate(12, { ...options, consolation: 'leftOut', leftOut: ids(4, 13) })
+      expect(pairs(few, 1, 'consolation')).toHaveLength(2)
+      expect(mainField(few)).toEqual(ids(12))
+      // Ten teams need four rounds, so their consolation opens on points and names nobody.
+      const many = generate(6, { ...options, consolation: 'leftOut', leftOut: ids(10, 7) })
+      expect(many.rounds.find((r) => r.section === 'consolation')?.kind).toBe('points')
+      expect(mainField(many)).toEqual(ids(6))
+    })
+
+    it('follows swapped seeds', () => {
+      const b = generate(6, { ...options, consolation: 'leftOut', leftOut: ids(2, 7) })
+      expect(mainField(swapSeeds(b, 1, 8))).toEqual([108, 102, 103, 104, 105, 106])
+    })
+  })
+
   it.each<[string, number, Partial<GenerateOptions>, RegExp]>([
     ['a single team', 1, {}, /at least two teams/],
     ['a team twice', 2, { rosterIds: [1, 1] }, /twice/],
