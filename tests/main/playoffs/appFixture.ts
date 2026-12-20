@@ -17,6 +17,7 @@ import {
 } from '@main/db/repos/teams'
 import { buildLineups } from '@main/lineup/build'
 import { createPlayoffsApp, type PlayoffsApp } from '@main/playoffs/app'
+import type { PlayoffsDeps } from '@main/playoffs/appData'
 import { recomputePoints } from '@main/scoring/recompute'
 import type { SleeperLeague } from '@main/sources/sleeper-types'
 import { mapLeague, mapRules } from '@main/sync/mappers'
@@ -209,21 +210,26 @@ export function seedPlayoffs(settings: Record<string, number> = {}): Db {
   return db
 }
 
-/** The app over `db`, its lineups built as the handlers build them. `at` is the clock. */
+/** The lineups as the handlers build them. */
+export const lineupOn =
+  (db: Db): PlayoffsDeps['lineup'] =>
+  (id, season) =>
+    buildLineups({
+      value: buildValueSeason(db, id, season),
+      teams: listTeams(db, id),
+      rosterSlots: getRules(db, id)?.rosterSlots ?? [],
+      rosterPositions: rawLeague().roster_positions,
+      matchups: listMatchups(db, id, season),
+      starterIndexes: listStarterIndexes(db, id),
+      tradeDeadlineWeek: null
+    })
+
+/** The app over `db`. `at` is the clock. */
 export function appOn(db: Db, at: { now: string }): PlayoffsApp {
   return createPlayoffsApp({
     db,
     leagueId: () => LEAGUE,
-    lineup: (id, season) =>
-      buildLineups({
-        value: buildValueSeason(db, id, season),
-        teams: listTeams(db, id),
-        rosterSlots: getRules(db, id)?.rosterSlots ?? [],
-        rosterPositions: rawLeague().roster_positions,
-        matchups: listMatchups(db, id, season),
-        starterIndexes: listStarterIndexes(db, id),
-        tradeDeadlineWeek: null
-      }),
+    lineup: lineupOn(db),
     now: () => new Date(at.now)
   })
 }
