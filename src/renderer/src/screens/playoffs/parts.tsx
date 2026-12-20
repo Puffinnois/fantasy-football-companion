@@ -70,6 +70,7 @@ export function Segmented<V extends string | number>({
           onClick={() => onChange(o.value)}
           className={cn(
             'h-6 cursor-pointer rounded-full px-2.5 font-cond text-[13px] leading-none font-bold tracking-[0.06em] whitespace-nowrap uppercase disabled:cursor-default',
+            disabled && o.value !== value && 'opacity-40',
             o.value === value ? 'bg-ink text-paper' : 'text-fg-2 enabled:hover:text-fg'
           )}
         >

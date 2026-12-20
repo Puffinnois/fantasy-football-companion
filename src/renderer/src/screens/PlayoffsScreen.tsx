@@ -16,6 +16,7 @@ import {
   draftNote,
   draftOf,
   draftToBracket,
+  mySeed,
   newDraft,
   previewFits,
   previewKey,
@@ -37,7 +38,6 @@ import {
   champion,
   currentRoundLabel,
   hasFinalRound,
-  mySeed,
   NEW_BRACKET,
   screenState,
   sectionRounds,
@@ -74,6 +74,7 @@ const PANELS: { key: Panel; label: string }[] = [
 ]
 /** A pause in editing before the draft is built again. */
 const PREVIEW_DELAY = 200
+const IMAGE_MARGIN = 16
 
 /** Something main answered for `key`; another key means it is out of date. */
 interface Keyed<T> {
@@ -567,11 +568,15 @@ export function PlayoffsScreen({
       if (scale > 0 && scale < 1) content.style.zoom = String(scale)
       await frame()
       const rect = area.getBoundingClientRect()
+      const drawn = content.getBoundingClientRect()
+      // Only as much of the area as the bracket fills, with a little paper around it.
+      const fit = (whole: number, used: number): number =>
+        Math.round(used > 0 ? Math.min(whole, used + IMAGE_MARGIN) : whole)
       const path = await api.playoffs.saveImage({
         x: Math.round(rect.x),
         y: Math.round(rect.y),
-        width: Math.round(rect.width),
-        height: Math.round(rect.height)
+        width: fit(rect.width, drawn.width),
+        height: fit(rect.height, drawn.height)
       })
       if (path !== null) setNotice(`Saved to ${path}`)
     } catch (err) {
@@ -587,7 +592,7 @@ export function PlayoffsScreen({
   const teams = overview?.teams ?? []
   const me = teams.find((t) => t.isMe)?.rosterId ?? null
   const state = overview ? screenState(overview) : null
-  const seed = view && !isNew ? mySeed(view, me) : null
+  const seed = view && !isNew ? mySeed(view.bracket, me) : null
   const winner = view && !isNew ? champion(view.resolved) : null
   const hasConsolation = shown ? sectionRounds(shown.bracket, 'consolation').length > 0 : false
   const section_ = hasConsolation ? section : 'main'
@@ -676,8 +681,8 @@ export function PlayoffsScreen({
           ) : (
             seed !== null && (
               <div className="flex shrink-0 items-center gap-2.5">
-                <ScoreLabel top="Your seed" bottom={`of ${view?.bracket.entrants.length}`} />
-                <div className="ed-numeral">{seed}</div>
+                <ScoreLabel top="Your seed" bottom={`of ${seed.of}`} />
+                <div className="ed-numeral">{seed.seed}</div>
               </div>
             )
           )
@@ -841,7 +846,7 @@ export function PlayoffsScreen({
               oddsOn && stored && 'pl-5'
             )}
           >
-            <div ref={contentRef} className="w-max min-w-full">
+            <div ref={contentRef} className={cn('w-max', !capturing && 'min-w-full')}>
               {capturing && (
                 <div className="ed-kicker pt-4">
                   {[league, overview.season, view?.bracket.name].filter(Boolean).join(' · ')}
@@ -873,7 +878,7 @@ export function PlayoffsScreen({
           </div>
           <aside
             className={cn(
-              'w-[420px] shrink-0 overflow-auto border-l border-line pr-8 pb-6 pl-7',
+              'w-[380px] shrink-0 xl:w-[420px] overflow-auto border-l border-line pr-8 pb-6 pl-7',
               capturing && 'hidden'
             )}
           >

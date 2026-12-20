@@ -168,7 +168,7 @@ export function MatchPanel({
     <div className="flex flex-col gap-4 pt-5">
       <div className="flex flex-col gap-3">
         <span className="font-mono text-[11.5px] leading-none font-semibold tracking-[0.05em] text-brand-fg uppercase">
-          {[placeLabel(match), weeksLabel(match.weeks), stateLabel(match.state)]
+          {[placeLabel(match), weeksLabel(match.weeks), stateLabel(match)]
             .filter(Boolean)
             .join(' · ')}
         </span>

@@ -15,7 +15,6 @@ import type {
 } from '@shared/playoffs'
 import type {
   BracketSummary,
-  BracketView,
   MatchPlayer,
   MatchTeamWeek,
   PlayoffsOverview,
@@ -84,7 +83,7 @@ export function currentRoundLabel(
     if (now) {
       const title = roundTitle(now, rounds.length)
       return nflWeek < Math.min(...now.weeks)
-        ? `${title} starts week ${now.weeks[0]}`
+        ? `${title} from week ${now.weeks[0]}`
         : `${title} · ${weeksLabel(now.weeks)}`
     }
   }
@@ -105,8 +104,10 @@ export function slotPlaceholder(slot: Slot, reseed = false): string {
   return 'To be decided'
 }
 
-export function stateLabel(state: MatchState): string {
-  return state === 'final' ? 'Final' : state === 'live' ? 'Live' : 'Projected'
+/** "Projected" only where projections stand in for scores; an undecided match is just upcoming. */
+export function stateLabel(match: Pick<ResolvedMatch, 'state' | 'a' | 'b'>): string {
+  if (match.state !== 'scheduled') return match.state === 'final' ? 'Final' : 'Live'
+  return match.a.projected !== null || match.b.projected !== null ? 'Projected' : 'Upcoming'
 }
 
 /** The number next to a team: its score, or its projection before the round starts. */
@@ -268,12 +269,6 @@ export function oddsRows(odds: TeamOdds[], teams: PlayoffsTeam[]): OddsRow[] {
       advance: o.advance.map(pct),
       title: pct(o.title)
     }))
-}
-
-/** My team's seed in this bracket, for the masthead; null when out of it or seeds are unknown. */
-export function mySeed(view: BracketView, me: number | null): number | null {
-  if (me === null || view.bracket.seedsKnown === false) return null
-  return view.bracket.entrants.find((e) => e.rosterId === me)?.seed ?? null
 }
 
 /** The champion once the main final is decided. */

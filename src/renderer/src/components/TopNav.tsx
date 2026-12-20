@@ -138,7 +138,7 @@ export function TopNav({
   onOpenStats
 }: TopNavProps): React.JSX.Element {
   return (
-    <nav className="flex h-[54px] shrink-0 items-center gap-7 border-b border-line px-8">
+    <nav className="flex h-[54px] shrink-0 items-center gap-4 border-b border-line px-5 xl:gap-7 xl:px-8">
       <div className="flex items-center gap-[9px]">
         <BackButton enabled={canGoBack} onBack={onBack} />
         <Mark />
@@ -146,7 +146,7 @@ export function TopNav({
         <VersionTag version={version} />
         <DevChip />
       </div>
-      <div className="flex gap-[22px] self-stretch font-cond text-[15px] leading-none font-bold tracking-[0.08em] uppercase">
+      <div className="flex gap-3 self-stretch xl:gap-[22px] font-cond text-[15px] leading-none font-bold tracking-[0.08em] uppercase">
         {ITEMS.map(({ id, label }) => (
           <button
             key={id}
@@ -165,7 +165,7 @@ export function TopNav({
           </button>
         ))}
       </div>
-      <div className="ml-auto flex items-center gap-4 text-[12.5px] leading-none font-medium text-fg-2">
+      <div className="ml-auto flex items-center gap-3 text-[12.5px] whitespace-nowrap xl:gap-4 leading-none font-medium text-fg-2">
         <UpdatePill state={update} onOpen={onOpenUpdate} />
         {hasLeague && <SyncButton refreshKey={refreshKey} onRefreshed={onRefreshed} />}
         <button

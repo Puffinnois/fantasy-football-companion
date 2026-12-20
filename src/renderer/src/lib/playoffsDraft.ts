@@ -37,6 +37,14 @@ export function fieldOf(bracket: Bracket): number[] {
     .filter((id) => placed.has(id) !== opensOnPoints)
 }
 
+/** My team's place in the field, for the masthead; null when out of it or seeds are unknown. */
+export function mySeed(bracket: Bracket, me: number | null): { seed: number; of: number } | null {
+  if (me === null || bracket.seedsKnown === false) return null
+  const field = fieldOf(bracket)
+  const seed = bracket.entrants.find((e) => e.rosterId === me)?.seed
+  return seed !== undefined && field.includes(me) ? { seed, of: field.length } : null
+}
+
 /** The options that would generate this bracket. */
 export function draftOf(bracket: Bracket): Draft {
   const rounds = sectionRounds(bracket, 'main')

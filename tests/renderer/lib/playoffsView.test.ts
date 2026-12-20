@@ -6,7 +6,6 @@ import {
   decisionNote,
   hasFinalRound,
   lineupRows,
-  mySeed,
   myPath,
   oddsRows,
   pct,
@@ -15,6 +14,7 @@ import {
   screenState,
   sideNumber,
   slotPlaceholder,
+  stateLabel,
   weeksLabel
 } from '@/lib/playoffsView'
 import type { MatchPlayer, MatchTeamWeek } from '@shared/playoffsApi'
@@ -54,7 +54,7 @@ describe('playoffsView', () => {
 
   it('tells the current round: before, during, between and after the playoffs', () => {
     const b = bracketOf(input(4))
-    expect(currentRoundLabel(b, 12, false)).toBe('Semi-finals starts week 15')
+    expect(currentRoundLabel(b, 12, false)).toBe('Semi-finals from week 15')
     expect(currentRoundLabel(b, 16, false)).toBe('Final · Week 16')
     expect(currentRoundLabel(b, 17, false)).toBe('Playoffs over')
     expect(currentRoundLabel(b, 16, true)).toBe('Playoffs over')
@@ -68,6 +68,11 @@ describe('playoffsView', () => {
       text: '—',
       projection: false
     })
+  })
+
+  it('calls a match projected only when it shows projections', () => {
+    const { matches } = viewOf(bracketOf(input(4)), 14).resolved
+    expect(matches.map(stateLabel)).toEqual(['Projected', 'Projected', 'Upcoming'])
   })
 
   it('says what stands in for an unknown team', () => {
@@ -122,15 +127,12 @@ describe('playoffsView', () => {
     expect(lineupRows(null, null)).toEqual({ counted: [], bench: [] })
   })
 
-  it('knows when a result is in, the champion and my seed', () => {
+  it('knows when a result is in, and the champion', () => {
     const b = bracketOf(input(4))
     expect(hasFinalRound(viewOf(b, 15).resolved)).toBe(false)
     expect(hasFinalRound(viewOf(b, 16).resolved)).toBe(true)
     expect(champion(viewOf(b, 16).resolved)).toBeNull()
     expect(champion(viewOf(b, 17).resolved)).toBe(1)
-    expect(mySeed(viewOf(b), 4)).toBe(4)
-    expect(mySeed(viewOf({ ...b, seedsKnown: false }), 4)).toBeNull()
-    expect(mySeed(viewOf(b), 9)).toBeNull()
   })
 
   it('builds the switcher, starring the official bracket', () => {

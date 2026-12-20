@@ -7,6 +7,7 @@ import {
   fieldOf,
   keptOverrides,
   moveTeam,
+  mySeed,
   newDraft,
   normalizeDraft,
   planRounds,
@@ -46,6 +47,13 @@ describe('playoffsDraft', () => {
     expect(fieldOf(b)).toEqual(mainField(b))
     // What is untouched builds the same bracket, so nothing is dirty.
     expect(sameDraft(draftOf(b), draftOf(bracketOf(draftOf(b))))).toBe(true)
+  })
+
+  it('gives my seed within the field, not among the teams left out', () => {
+    const b = bracketOf(input(6, { consolation: 'leftOut' }))
+    expect(mySeed(b, 4)).toEqual({ seed: 4, of: 6 })
+    expect(mySeed(b, 9)).toBeNull()
+    expect(mySeed({ ...b, seedsKnown: false }, 4)).toBeNull()
   })
 
   it('plans the rounds a field needs', () => {

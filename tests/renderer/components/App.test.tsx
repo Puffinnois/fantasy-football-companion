@@ -146,6 +146,14 @@ vi.mock('@/screens/LeagueScreen', async () => {
   }
 })
 vi.mock('@/screens/TradeScreen', () => ({ TradeScreen: () => <div>Trade screen</div> }))
+vi.mock('@/screens/PlayoffsScreen', () => ({
+  PlayoffsScreen: ({ onOpenLineup }: { onOpenLineup: () => void }) => (
+    <button type="button" onClick={onOpenLineup}>
+      Playoffs to Lineup
+    </button>
+  )
+}))
+vi.mock('@/screens/LineupScreen', () => ({ LineupScreen: () => <div>Lineup screen</div> }))
 vi.mock('@/screens/PlayersScreen', () => ({
   PlayersScreen: ({
     focus,
@@ -179,6 +187,9 @@ vi.mock('@/components/dev/DevTools', () => {
         {children}
         <button type="button" onClick={() => onGo(where('fantasy', 'trade', {}))}>
           Go to Trade
+        </button>
+        <button type="button" onClick={() => onGo(where('fantasy', 'playoffs', {}))}>
+          Go to Playoffs
         </button>
         <button
           type="button"
@@ -220,6 +231,15 @@ describe('App: two products (stats-analysis spec §9.1)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Stats product' }))
     expect(screen.getByText('Setup screen')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Fantasy nav on setup' })).toBeTruthy()
+  })
+
+  it('opens Playoffs, which links to the Lineup screen', async () => {
+    vi.mocked(api.league.get).mockResolvedValue(LEAGUE)
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to Playoffs' }))
+    expect(screen.getByRole('button', { name: 'Fantasy nav on playoffs' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Playoffs to Lineup' }))
+    expect(screen.getByText('Lineup screen')).toBeTruthy()
   })
 
   it('opens on Fantasy with a league, and Stats ↗ switches product', async () => {

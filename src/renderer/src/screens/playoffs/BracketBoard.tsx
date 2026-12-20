@@ -114,7 +114,10 @@ function SideRow({
 }): React.JSX.Element {
   const team = teams.find((t) => t.rosterId === side.rosterId)
   const name = teamName(teams, side.rosterId)
-  const number = known ? sideNumber(side, match.state) : { text: '', projection: false }
+  const number =
+    known && side.rosterId !== null
+      ? sideNumber(side, match.state)
+      : { text: '', projection: false }
   const won = known && side.rosterId !== null && match.winner === side.rosterId
   const lost = known && match.winner !== null && !won
   const body = (
@@ -207,7 +210,7 @@ function MatchCard({
       <div className="flex h-[20px] items-center gap-2 border-b border-line px-2 font-cond text-[11px] leading-none font-bold tracking-[0.1em] text-fg-3 uppercase">
         <span className={cn('flex items-center gap-1', match.state === 'live' && 'text-brand-fg')}>
           {match.state === 'live' && <span className="size-1.5 rounded-full bg-brand" />}
-          {stateLabel(match.state)}
+          {stateLabel(match)}
         </span>
         {note && (
           <ToneChip
@@ -243,7 +246,7 @@ function MatchCard({
     'block h-full w-full overflow-hidden rounded-[3px] border bg-panel text-left',
     mine ? 'border-brand' : 'border-line',
     mine && 'bg-[linear-gradient(var(--me),var(--me))]',
-    selected && 'shadow-[0_0_0_2px_var(--ink)]',
+    selected && 'border-ink shadow-[inset_0_0_0_1px_var(--ink)]',
     problems.length > 0 && 'border-bad'
   )
   return (
@@ -434,6 +437,11 @@ export function BracketBoard({
     return layout.columns.some((c) => c.byes.some((b) => b.key === from && b.rosterId === me))
   }
 
+  // My path last, so the lines it shares an elbow with do not cover it.
+  const lines = layout.lines
+    .map((line) => ({ line, mine: onPath(line.from, line.to) }))
+    .sort((a, b) => Number(a.mine) - Number(b.mine))
+
   return (
     <div className="w-max min-w-full">
       <div className="sticky top-0 z-[2] flex bg-paper pt-3 pb-3" style={{ gap: COL_GAP }}>
@@ -455,13 +463,13 @@ export function BracketBoard({
           height={layout.height}
           className="pointer-events-none absolute inset-0"
         >
-          {layout.lines.map((l) => (
+          {lines.map(({ line, mine }) => (
             <path
-              key={`${l.from}>${l.to}`}
-              d={l.path}
+              key={`${line.from}>${line.to}`}
+              d={line.path}
               fill="none"
-              className={onPath(l.from, l.to) ? 'stroke-brand' : 'stroke-line'}
-              strokeWidth={onPath(l.from, l.to) ? 2 : 1.5}
+              className={mine ? 'stroke-brand' : 'stroke-line'}
+              strokeWidth={mine ? 2 : 1.5}
             />
           ))}
         </svg>
