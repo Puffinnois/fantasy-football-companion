@@ -145,7 +145,9 @@ function EntryCard({
   dirty,
   problems,
   busy,
-  readOnly,
+  editable,
+  shared,
+  onLock,
   onGuess,
   onSave,
   onDiscard,
@@ -161,7 +163,11 @@ function EntryCard({
   dirty: boolean
   problems: EntryProblemView[]
   busy: boolean
-  readOnly: boolean
+  editable: boolean
+  /** On the online service: whose it is, for what can be done with it and what can be seen. */
+  shared: 'mine' | 'other' | null
+  /** Locks the open rounds online; null when there is nothing to lock. */
+  onLock: (() => void) | null
   onGuess: (v: number | null) => void
   onSave: () => void
   onDiscard: () => void
@@ -170,7 +176,6 @@ function EntryCard({
   onClose: () => void
 }): React.JSX.Element {
   const { bracket, resolved } = bracketView
-  const editable = !entry.house && !readOnly
   const progress = pickProgress(bracket, resolved, open, entry)
   const rounds = sectionRounds(bracket, 'main')
   const openNames = rounds
@@ -191,7 +196,9 @@ function EntryCard({
       </div>
       <p className="text-[12.5px] leading-[1.35] text-fg-2">
         {!editable
-          ? 'These picks are shown on the bracket.'
+          ? shared === 'other'
+            ? 'Picks of locked rounds are shown on the bracket. The rest stay hidden until their round locks.'
+            : 'These picks are shown on the bracket.'
           : open.length === 0
             ? 'No round is open for picks now. Earlier picks are shown on the bracket.'
             : `Click teams on the bracket to pick who goes through. ${progress.made} of ${progress.of} made${
@@ -222,7 +229,7 @@ function EntryCard({
         {dirty ? (
           <>
             <Pill tone="brand" disabled={busy} onClick={onSave}>
-              Save picks
+              {shared === 'mine' ? 'Save online' : 'Save picks'}
             </Pill>
             <Pill tone="quiet" disabled={busy} onClick={onDiscard}>
               Discard
@@ -230,12 +237,22 @@ function EntryCard({
           </>
         ) : (
           <>
-            {!entry.house && (
+            {onLock && (
+              <Pill
+                tone="brand"
+                disabled={busy}
+                onClick={onLock}
+                title="Nobody can change them after that, you included"
+              >
+                Lock picks
+              </Pill>
+            )}
+            {!entry.house && shared !== 'other' && (
               <Pill onClick={onCopy} title="A pick code for the commissioner">
                 Copy pick code
               </Pill>
             )}
-            {editable && (
+            {editable && shared === null && (
               <Pill tone="quiet" disabled={busy} onClick={onRemove} className="text-bad">
                 Remove
               </Pill>
@@ -258,6 +275,12 @@ export function ChallengePanel({
   guessOpen,
   busy,
   readOnly,
+  follower = false,
+  mayEdit = () => true,
+  shared = null,
+  onLock = null,
+  onMine = null,
+  addHint = 'Name',
   onSettings,
   onRemoveChallenge,
   onSelect,
@@ -280,6 +303,14 @@ export function ChallengePanel({
   guessOpen: boolean
   busy: boolean
   readOnly: boolean
+  /** An imported published bracket: the commissioner's challenge, not to be changed here. */
+  follower?: boolean
+  mayEdit?: (entry: ChallengeEntry) => boolean
+  shared?: 'mine' | 'other' | null
+  onLock?: (() => void) | null
+  /** Starts my own entry on the published bracket; null when signed out or it exists. */
+  onMine?: (() => void) | null
+  addHint?: string
   onSettings: (settings: ChallengeSettings) => Promise<boolean>
   onRemoveChallenge: () => void
   onSelect: (entryId: string | null) => void
@@ -299,6 +330,12 @@ export function ChallengePanel({
 
   if (!settings || editing) {
     if (readOnly) return <p className="pt-5 text-fg-3">This bracket had no challenge.</p>
+    if (follower)
+      return (
+        <p className="pt-5 text-fg-3">
+          The commissioner has not started a challenge on this bracket.
+        </p>
+      )
     return (
       <div className="pt-5">
         <SetupForm
@@ -336,7 +373,9 @@ export function ChallengePanel({
           dirty={dirty}
           problems={problems}
           busy={busy}
-          readOnly={readOnly}
+          editable={!entry.house && !readOnly && mayEdit(entry)}
+          shared={shared}
+          onLock={onLock}
           onGuess={onGuess}
           onSave={onSaveEntry}
           onDiscard={onDiscardEntry}
@@ -366,7 +405,7 @@ export function ChallengePanel({
             Tie
           </span>
         </div>
-        {rows.length === 0 && <p className="py-3 text-fg-3">No entries yet. Add the first one.</p>}
+        {rows.length === 0 && <p className="py-3 text-fg-3">No entries yet.</p>}
         {rows.map(({ row }) => (
           <button
             key={row.entryId}
@@ -428,7 +467,7 @@ export function ChallengePanel({
               >
                 Needs new picks
               </ToneChip>
-              {!readOnly && (
+              {!readOnly && mayEdit(e) && (
                 <>
                   <Pill tone="quiet" label={`Pick again: ${e.name}`} onClick={() => onRenew(e)}>
                     Pick
@@ -446,12 +485,17 @@ export function ChallengePanel({
             </span>
           </div>
         ))}
-        {!readOnly && (
+        {onMine && !readOnly && (
+          <Pill tone="brand" onClick={onMine} className="mt-3">
+            Make my picks
+          </Pill>
+        )}
+        {!readOnly && !follower && (
           <div className="flex gap-2 pt-3">
             <input
               type="text"
               aria-label="New entry name"
-              placeholder="Name"
+              placeholder={addHint}
               maxLength={60}
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -488,7 +532,7 @@ export function ChallengePanel({
           <Pill onClick={onCopyStandings} title="So members can see the leaderboard">
             Copy standings
           </Pill>
-          {!readOnly && (
+          {!readOnly && !follower && (
             <>
               <Pill onClick={() => setEditing(true)}>Edit settings</Pill>
               <Pill tone="quiet" disabled={busy} onClick={onRemoveChallenge} className="text-bad">

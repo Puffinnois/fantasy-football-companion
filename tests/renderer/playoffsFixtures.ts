@@ -14,6 +14,9 @@ import type {
   BracketView,
   ChallengeView,
   NewBracketInput,
+  OnlineMember,
+  OnlinePublished,
+  OnlineState,
   PlayoffsOverview,
   PlayoffsTeam
 } from '@shared/playoffsApi'
@@ -188,3 +191,42 @@ export const contestOf = (
     ...over
   }
 }
+
+export const memberOf = (over: Partial<OnlineMember> = {}): OnlineMember => ({
+  sleeperUserId: 'u1',
+  displayName: 'ana',
+  teamName: 'Team 4',
+  commissioner: false,
+  method: 'sleeper',
+  ...over
+})
+
+export const publishedOf = (over: Partial<OnlinePublished> = {}): OnlinePublished => ({
+  publishedId: 'P1',
+  bracketId: 'B1',
+  name: 'Our playoffs',
+  revision: 1,
+  isThis: true,
+  installed: true,
+  needsPublish: false,
+  ...over
+})
+
+/** The online service set up, nobody signed in, nothing published. */
+export const onlineOf = (over: Partial<OnlineState> = {}): OnlineState => ({
+  configured: true,
+  signedIn: false,
+  me: null,
+  commissioner: false,
+  verification: null,
+  published: null,
+  joinCode: null,
+  joinCodeOnly: false,
+  rounds: [],
+  members: [],
+  entries: [],
+  myEntryId: null,
+  lastSyncAt: null,
+  lastError: null,
+  ...over
+})
