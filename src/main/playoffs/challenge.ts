@@ -12,6 +12,7 @@ import {
   type ResolvedSide,
   type Slot
 } from '@shared/playoffs'
+import { mainField } from './generate'
 
 /**
  * Playoffs spec §6: the bracket challenge, as pure functions over a bracket, its resolved state and
@@ -95,19 +96,6 @@ export function isRoundLocked(
 }
 
 // --- who can play in a match ---
-
-/** The teams of the main section: the entrants, less those placed straight into the consolation. */
-function mainField(bracket: Bracket): number[] {
-  const elsewhere = new Set<number>()
-  for (const m of bracket.matches) {
-    if (m.section !== 'consolation') continue
-    for (const slot of [m.a, m.b]) {
-      const team = directTeam(bracket, slot)
-      if (team !== null) elsewhere.add(team)
-    }
-  }
-  return bracket.entrants.map((e) => e.rosterId).filter((id) => !elsewhere.has(id))
-}
 
 /** The team a slot names outright, without any result; null for a fed slot. */
 function directTeam(bracket: Bracket, slot: Slot): number | null {

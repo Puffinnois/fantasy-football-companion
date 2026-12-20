@@ -10,6 +10,7 @@ import {
   validateEntry,
   type PickCodeContext
 } from '@main/playoffs/challenge'
+import { generateBracket } from '@main/playoffs/generate'
 import {
   DEFAULT_BRACKET_FORMAT,
   type Bracket,
@@ -304,6 +305,28 @@ describe('validating picks', () => {
     expect(run([10, 20, 30, 30])).toEqual([wrongCount])
     // 70 is an entrant, but plays in the consolation section
     expect(run([10, 20, 30, 70])).toEqual([{ code: 'notInRound', round: 1 }])
+  })
+
+  it('takes a bye team, but no left-out team, in a points round after round 1', () => {
+    // Six teams with two byes, then a points round; the ten left out open on points as well.
+    const b = generateBracket({
+      id: 'b1',
+      leagueId: 'L1',
+      season: 2026,
+      name: 'Byes',
+      rosterIds: [1, 2, 3, 4, 5, 6].map((n) => n * 10),
+      startWeek: 15,
+      weeksPerRound: [1, 1, 1],
+      pointsRounds: { 2: 2 },
+      thirdPlace: false,
+      consolation: 'leftOut',
+      leftOut: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((n) => n * 10),
+      format: DEFAULT_BRACKET_FORMAT
+    })
+    const run = (picked: number[]): unknown =>
+      check({ ...entry({}), roundPicks: { 2: picked }, bracketRevision: b.revision }, byRound(), b)
+    expect(run([10, 40])).toEqual([])
+    expect(run([10, 70])).toEqual([{ code: 'notInRound', round: 2 }])
   })
 
   it('refuses a points round whose teams are not settled', () => {

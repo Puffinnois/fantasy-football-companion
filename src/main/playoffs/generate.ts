@@ -1,5 +1,6 @@
 import type {
   Bracket,
+  BracketEntrant,
   BracketMatch,
   BracketRound,
   BracketSection,
@@ -252,16 +253,27 @@ function placedIn(bracket: Bracket, section: BracketSection): Set<number> {
 }
 
 /**
- * Who starts in the main section, in seed order; every other entrant was left out of it. A main
- * first round of points has no slots: its field is everyone not placed in the consolation.
+ * Who starts in the main section, in seed order; every other entrant was left out of it. A points
+ * round has no slots, so a team that enters in one is not named by any main match:
+ * - a field that opens on points is everyone not placed in the consolation;
+ * - byes that lead into a points round go to the top seeds, and the field's last seed always plays
+ *   in round 1, so the field is every seed down to the lowest one placed.
  */
 export function mainField(bracket: Bracket): number[] {
-  const opening = bracket.rounds.find((r) => r.section === 'main' && r.index === 1)
-  const placed = placedIn(bracket, opening?.kind === 'points' ? 'consolation' : 'main')
-  return [...bracket.entrants]
-    .sort((a, b) => a.seed - b.seed)
-    .map((e) => e.rosterId)
-    .filter((id) => placed.has(id) !== (opening?.kind === 'points'))
+  const kindOf = (index: number): BracketRound['kind'] | undefined =>
+    bracket.rounds.find((r) => r.section === 'main' && r.index === index)?.kind
+  const entrants = [...bracket.entrants].sort((a, b) => a.seed - b.seed)
+  const field = (isIn: (entrant: BracketEntrant) => boolean): number[] =>
+    entrants.filter(isIn).map((e) => e.rosterId)
+
+  if (kindOf(1) === 'points') {
+    const elsewhere = placedIn(bracket, 'consolation')
+    return field((e) => !elsewhere.has(e.rosterId))
+  }
+  const placed = placedIn(bracket, 'main')
+  if (kindOf(2) !== 'points') return field((e) => placed.has(e.rosterId))
+  const lastSeed = Math.max(...entrants.filter((e) => placed.has(e.rosterId)).map((e) => e.seed))
+  return field((e) => e.seed <= lastSeed)
 }
 
 function assertEditable(bracket: Bracket): void {
