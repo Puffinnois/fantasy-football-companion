@@ -7,7 +7,7 @@ import type { PlayoffsDeps } from './appData'
 
 /** Every method the screen calls, with its arguments and result; a result may come at once. */
 type Served = {
-  [K in Exclude<keyof PlayoffsApi, 'saveImage'>]: (
+  [K in Exclude<keyof PlayoffsApi, 'saveImage' | 'online'>]: (
     ...args: Parameters<PlayoffsApi[K]>
   ) => ReturnType<PlayoffsApi[K]> | Awaited<ReturnType<PlayoffsApi[K]>>
 }

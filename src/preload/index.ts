@@ -68,7 +68,27 @@ const api: Api = {
     exportCode: (kind, bracketId, entryId) =>
       ipcRenderer.invoke(IPC.playoffsExportCode, kind, bracketId, entryId),
     importCode: (code, acceptLate) => ipcRenderer.invoke(IPC.playoffsImportCode, code, acceptLate),
-    saveImage: (rect) => ipcRenderer.invoke(IPC.playoffsSaveImage, rect)
+    saveImage: (rect) => ipcRenderer.invoke(IPC.playoffsSaveImage, rect),
+    online: {
+      state: (bracketId) => ipcRenderer.invoke(IPC.playoffsOnlineState, bracketId),
+      signInStart: () => ipcRenderer.invoke(IPC.playoffsOnlineSignInStart),
+      signInCheck: () => ipcRenderer.invoke(IPC.playoffsOnlineSignInCheck),
+      joinClaim: (joinCode) => ipcRenderer.invoke(IPC.playoffsOnlineJoinClaim, joinCode),
+      signOut: () => ipcRenderer.invoke(IPC.playoffsOnlineSignOut),
+      publish: (replaceEntries) => ipcRenderer.invoke(IPC.playoffsOnlinePublish, replaceEntries),
+      settings: (change) => ipcRenderer.invoke(IPC.playoffsOnlineSettings, change),
+      claimUndo: (sleeperUserId, keepEntry) =>
+        ipcRenderer.invoke(IPC.playoffsOnlineClaimUndo, sleeperUserId, keepEntry),
+      leagueDelete: () => ipcRenderer.invoke(IPC.playoffsOnlineLeagueDelete),
+      discover: (joinCode) => ipcRenderer.invoke(IPC.playoffsOnlineDiscover, joinCode),
+      importPublished: (joinCode) =>
+        ipcRenderer.invoke(IPC.playoffsOnlineImportPublished, joinCode),
+      entrySave: (bracketId, entry) =>
+        ipcRenderer.invoke(IPC.playoffsOnlineEntrySave, bracketId, entry),
+      entryLock: (bracketId, round) =>
+        ipcRenderer.invoke(IPC.playoffsOnlineEntryLock, bracketId, round),
+      sync: () => ipcRenderer.invoke(IPC.playoffsOnlineSync)
+    }
   },
   watchlist: {
     toggle: (playerId) => ipcRenderer.invoke(IPC.watchlistToggle, playerId)
