@@ -4,6 +4,7 @@ import { TopNav, type Screen } from '@/components/TopNav'
 import { UpdateDialog } from '@/components/UpdateDialog'
 import { SetupScreen } from '@/screens/SetupScreen'
 import { LeagueScreen } from '@/screens/LeagueScreen'
+import { PlayoffsScreen } from '@/screens/PlayoffsScreen'
 import { RulesScreen } from '@/screens/RulesScreen'
 import { PlayersScreen } from '@/screens/PlayersScreen'
 import { LineupScreen } from '@/screens/LineupScreen'
@@ -18,10 +19,28 @@ import { useTheme } from '@/lib/theme'
 import { useUpdateState } from '@/lib/useUpdateState'
 import type { NoteContext } from '@shared/devNotes'
 
-const SCREENS: Screen[] = ['setup', 'league', 'rules', 'players', 'lineup', 'trade', 'waivers']
+const SCREENS: Screen[] = [
+  'setup',
+  'league',
+  'playoffs',
+  'rules',
+  'players',
+  'lineup',
+  'trade',
+  'waivers'
+]
 
 /** Screens with an Edition masthead lay out their own scroll regions; the rest scroll as a page. */
-const FULL_BLEED: Screen[] = ['league', 'players', 'lineup', 'trade', 'waivers', 'rules', 'setup']
+const FULL_BLEED: Screen[] = [
+  'league',
+  'playoffs',
+  'players',
+  'lineup',
+  'trade',
+  'waivers',
+  'rules',
+  'setup'
+]
 
 export default function App(): React.JSX.Element {
   // Two products, one app (design handoff 2026-10-16): Fantasy, and Stats, which works without a league.
@@ -249,6 +268,9 @@ export default function App(): React.JSX.Element {
               />
             )}
             {screen === 'league' && <LeagueScreen key={dataVersion} onOpenPlayer={openPlayer} />}
+            {screen === 'playoffs' && (
+              <PlayoffsScreen dataVersion={dataVersion} onOpenLineup={() => setScreen('lineup')} />
+            )}
             {screen === 'rules' && <RulesScreen onSaved={bumpData} />}
             {screen === 'players' && (
               <PlayersScreen dataVersion={dataVersion} focus={focus} onFile={setFantasyFile} />
