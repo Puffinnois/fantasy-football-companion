@@ -35,6 +35,46 @@ describe('bracketLayout', () => {
     expect(l.lines.filter((x) => x.from.startsWith('bye'))).toHaveLength(2)
   })
 
+  it('shows byes into a points round above the round’s matches, without lines', () => {
+    const l = lay(input(12, { weeksPerRound: [1, 1, 1], pointsRounds: { 2: 2 } }))
+    const [first, points] = l.columns
+    expect(first.byes.map((b) => b.rosterId)).toEqual([1, 2, 3, 4])
+    expect(first.matches).toHaveLength(4)
+    expect(Math.max(...first.byes.map((b) => b.top))).toBeLessThan(first.matches[0].top)
+    expect(points.points?.round.rows).toHaveLength(8)
+    expect(points.byes).toEqual([])
+    expect(overlaps(l)).toBe(false)
+    expect(l.lines).toEqual([])
+  })
+
+  it('keeps each bye once when later rounds are paired afresh', () => {
+    const i = input(6)
+    for (const week of [14, 16]) {
+      const l = lay({ ...i, format: { ...i.format, reseed: true } }, 'main', week)
+      expect(l.columns.map((c) => c.byes.map((b) => b.rosterId))).toEqual([[1, 2], [], []])
+      expect(overlaps(l)).toBe(false)
+    }
+  })
+
+  it('takes no bye from a team Sleeper names in round 2 after it played round 1', () => {
+    const b = bracketOf(input(4))
+    const moved = {
+      ...b,
+      matches: b.matches.map((m) => (m.round === 2 ? { ...m, a: { rosterId: 1 } } : m))
+    }
+    const { bracket, resolved } = viewOf(moved, 16)
+    const l = bracketLayout(bracket, resolved, 'main')
+    expect(l.columns.flatMap((c) => c.byes)).toEqual([])
+  })
+
+  it('keeps a place for byes a points round still has to decide', () => {
+    const i = input(12, { weeksPerRound: [1, 1, 1, 1], pointsRounds: { 1: 6 } })
+    const byes = (week: number): (number | null)[] =>
+      lay(i, 'main', week).columns[1].byes.map((b) => b.rosterId)
+    expect(byes(14)).toEqual([null, null])
+    expect(byes(16)).toEqual([1, 2])
+  })
+
   it.each([2, 3, 5, 6, 7, 9, 11, 12, 13, 16])('never overlaps with %i teams', (n) => {
     expect(overlaps(lay(input(n)))).toBe(false)
     expect(lay(input(n)).columns.flatMap((c) => c.matches)).toHaveLength(n - 1)

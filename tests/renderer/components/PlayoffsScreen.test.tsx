@@ -118,6 +118,18 @@ describe('Playoffs: the bracket', () => {
     expect(await card('Team 1 v Team 4')).toBeTruthy()
   })
 
+  it('shows the byes of teams that go straight to a points round', async () => {
+    const i = input(12, { weeksPerRound: [1, 1, 1], pointsRounds: { 2: 2 } })
+    open(viewOf(bracketOf(i), 14))
+    await card('Team 8 v Team 9')
+    expect(screen.getAllByText('BYE').map((b) => b.parentElement?.textContent)).toEqual([
+      '1Team 1BYE',
+      '2Team 2BYE',
+      '3Team 3BYE',
+      '4Team 4BYE'
+    ])
+  })
+
   it('switches between the main and consolation sections', async () => {
     open(viewOf(bracketOf(input(6, { consolation: 'leftOut' }))))
     await card('Team 4 v Team 5')
