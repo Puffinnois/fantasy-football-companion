@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, dialog, ipcMain, type BrowserWindow } from 'electron'
+import { app, dialog, ipcMain, safeStorage, type BrowserWindow } from 'electron'
+import { safeStorageKeys } from '@main/analyst/keys'
 import { withTransaction, type Db } from '@main/db/connection'
 import { runEngine, runEngineStream } from '@main/engine/runEngine'
 import { listExpertRanks } from '@main/db/repos/expertRanks'
@@ -23,6 +24,10 @@ import { listRoster, listStarterIndexes, listTeams } from '@main/db/repos/teams'
 import { listWatched, toggleWatch } from '@main/db/repos/watchlist'
 import { buildLineups, lineupWeek, teamStrengths, type LineupBuild } from '@main/lineup/build'
 import type { NewsCache } from '@main/news/newsCache'
+import { createPlayoffsApp, type PlayoffsApp } from '@main/playoffs/app'
+import { saveWindowImage } from '@main/playoffs/appImage'
+import { createPlayoffsOnline, type PlayoffsOnline } from '@main/playoffs/online'
+import { DEFAULT_PLAYOFFS_SERVICE } from '@main/playoffs/onlineStore'
 import { evaluateTrade } from '@main/trade/evaluate'
 import { tradePool } from '@main/trade/pool'
 import { suggestRuns, type SuggestRuns } from '@main/trade/suggestRun'
@@ -42,6 +47,14 @@ import { buildValueSeason, detailFor, type ValueBuild } from '@main/value/build'
 import type { RefreshOptions } from '@main/sync/step'
 import type { UpdateController } from '@main/updater'
 import { IPC, type FindLeaguesResult } from '@shared/ipc'
+import type {
+  Bracket,
+  ChallengeEntry,
+  ChallengeSettings,
+  SeedRule,
+  SharePayload
+} from '@shared/playoffs'
+import type { NewBracketInput, PlayoffsApi, PlayoffsOnlineApi } from '@shared/playoffsApi'
 import type { Rules } from '@shared/rules'
 import type {
   GameForecast,
@@ -140,10 +153,17 @@ const lineupCache = new Map<string, LineupBuild>()
 /** Multi-team spec §4.2: the one suggestion run main owns; set when the handlers register. */
 let activeRuns: SuggestRuns | null = null
 
+/** Playoffs spec §9: the app layer behind the Playoffs screen; set when the handlers register. */
+let activePlayoffs: PlayoffsApp | null = null
+/** Spec §8: the same for its online service. */
+let activeOnline: PlayoffsOnline | null = null
+
 export function invalidateCaches(): void {
   invalidateWeekCache()
   valueCache.clear()
   lineupCache.clear()
+  activePlayoffs?.invalidate()
+  activeOnline?.invalidate()
   // Spec §4.2: league data changed under the active or last search — its cards stay, marked stale.
   activeRuns?.stale()
 }
@@ -504,6 +524,9 @@ export function registerIpcHandlers(ctx: AppContext): void {
     return watched
   })
 
+  registerPlayoffs(ctx, activeLeagueId)
+  registerPlayoffsOnline(ctx, activeLeagueId)
+
   ipcMain.handle(IPC.syncRefresh, (_event, force: boolean): Promise<SyncResult> =>
     startRefresh(ctx, { force })
   )
@@ -522,4 +545,97 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IPC.updateState, (): UpdateState => ctx.update.state())
   ipcMain.handle(IPC.updateInstall, (): void => ctx.update.install())
   ipcMain.handle(IPC.appVersion, (): string => app.getVersion())
+}
+
+/** Playoffs spec §9: one handler per method of `PlayoffsApi`. */
+function registerPlayoffs(ctx: AppContext, leagueId: () => string | null): void {
+  const playoffs = createPlayoffsApp({
+    db: ctx.db,
+    leagueId,
+    lineup: (id, season) => cachedLineup(ctx, id, season)
+  })
+  activePlayoffs = playoffs
+
+  ipcMain.handle(IPC.playoffsOverview, () => playoffs.overview())
+  ipcMain.handle(IPC.playoffsBracket, (_event, id: string) => playoffs.bracket(id))
+  ipcMain.handle(IPC.playoffsMatchDetail, (_event, id: string, matchId: string) =>
+    playoffs.matchDetail(id, matchId)
+  )
+  ipcMain.handle(IPC.playoffsSeeds, (_event, rule: SeedRule) => playoffs.seeds(rule))
+  ipcMain.handle(IPC.playoffsPreview, (_event, input: NewBracketInput) => playoffs.preview(input))
+  ipcMain.handle(IPC.playoffsCreate, (_event, input: NewBracketInput) => playoffs.create(input))
+  ipcMain.handle(IPC.playoffsCopy, (_event, id: string, name: string) => playoffs.copy(id, name))
+  ipcMain.handle(IPC.playoffsSave, (_event, bracket: Bracket) => playoffs.save(bracket))
+  ipcMain.handle(IPC.playoffsRemove, (_event, id: string) => playoffs.remove(id))
+  ipcMain.handle(IPC.playoffsSetOfficial, (_event, id: string | null) => playoffs.setOfficial(id))
+  ipcMain.handle(
+    IPC.playoffsSetOverride,
+    (_event, id: string, matchId: string, winner: number | null, note: string) =>
+      playoffs.setOverride(id, matchId, winner, note)
+  )
+  ipcMain.handle(IPC.playoffsOdds, (_event, id: string) => playoffs.odds(id))
+  ipcMain.handle(IPC.playoffsChallenge, (_event, id: string) => playoffs.challenge(id))
+  ipcMain.handle(IPC.playoffsChallengeSave, (_event, settings: ChallengeSettings) =>
+    playoffs.challengeSave(settings)
+  )
+  ipcMain.handle(IPC.playoffsChallengeRemove, (_event, id: string) => playoffs.challengeRemove(id))
+  ipcMain.handle(IPC.playoffsEntrySave, (_event, id: string, entry: ChallengeEntry) =>
+    playoffs.entrySave(id, entry)
+  )
+  ipcMain.handle(IPC.playoffsEntryRemove, (_event, id: string, entryId: string) =>
+    playoffs.entryRemove(id, entryId)
+  )
+  ipcMain.handle(
+    IPC.playoffsExportCode,
+    (_event, kind: SharePayload['kind'], id: string, entryId?: string) =>
+      playoffs.exportCode(kind, id, entryId)
+  )
+  ipcMain.handle(IPC.playoffsImportCode, (_event, code: string, acceptLate?: boolean) =>
+    playoffs.importCode(code, acceptLate)
+  )
+  ipcMain.handle(
+    IPC.playoffsSaveImage,
+    (event, rect: Parameters<PlayoffsApi['saveImage']>[0]): Promise<string | null> =>
+      saveWindowImage(event.sender, rect)
+  )
+}
+
+/** Playoffs spec §8: one handler per method of `PlayoffsApi.online`. */
+function registerPlayoffsOnline(ctx: AppContext, leagueId: () => string | null): void {
+  const online = createPlayoffsOnline({
+    db: ctx.db,
+    leagueId,
+    lineup: (id, season) => cachedLineup(ctx, id, season),
+    keys: safeStorageKeys(safeStorage),
+    defaultAddress: DEFAULT_PLAYOFFS_SERVICE
+  })
+  activeOnline = online
+
+  ipcMain.handle(IPC.playoffsOnlineState, (_event, id: string | null) => online.state(id))
+  ipcMain.handle(IPC.playoffsOnlineSignInStart, () => online.signInStart())
+  ipcMain.handle(IPC.playoffsOnlineSignInCheck, () => online.signInCheck())
+  ipcMain.handle(IPC.playoffsOnlineJoinClaim, (_event, code: string) => online.joinClaim(code))
+  ipcMain.handle(IPC.playoffsOnlineSignOut, () => online.signOut())
+  ipcMain.handle(IPC.playoffsOnlinePublish, (_event, replaceEntries?: boolean) =>
+    online.publish(replaceEntries)
+  )
+  ipcMain.handle(
+    IPC.playoffsOnlineSettings,
+    (_event, change: Parameters<PlayoffsOnlineApi['settings']>[0]) => online.settings(change)
+  )
+  ipcMain.handle(IPC.playoffsOnlineClaimUndo, (_event, userId: string, keepEntry?: boolean) =>
+    online.claimUndo(userId, keepEntry)
+  )
+  ipcMain.handle(IPC.playoffsOnlineLeagueDelete, () => online.leagueDelete())
+  ipcMain.handle(IPC.playoffsOnlineDiscover, (_event, code?: string) => online.discover(code))
+  ipcMain.handle(IPC.playoffsOnlineImportPublished, (_event, code?: string) =>
+    online.importPublished(code)
+  )
+  ipcMain.handle(IPC.playoffsOnlineEntrySave, (_event, id: string, entry: ChallengeEntry) =>
+    online.entrySave(id, entry)
+  )
+  ipcMain.handle(IPC.playoffsOnlineEntryLock, (_event, id: string, round: number) =>
+    online.entryLock(id, round)
+  )
+  ipcMain.handle(IPC.playoffsOnlineSync, () => online.sync())
 }

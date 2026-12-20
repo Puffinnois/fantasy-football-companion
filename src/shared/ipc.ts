@@ -26,6 +26,7 @@ import type {
   UpdateState,
   WaiverAdds
 } from './types'
+import type { PlayoffsApi } from './playoffsApi'
 import type { Rules } from './rules'
 import type {
   GameForecast,
@@ -113,6 +114,8 @@ export interface Api {
     /** One-week streamers for `week` with their releases (slice 6c spec §4); runs in the engine worker. */
     stream(season: number, week: number): Promise<StreamRow[]>
   }
+  /** Playoffs spec §9: brackets, custom formats and the bracket challenge. */
+  playoffs: PlayoffsApi
   watchlist: {
     /** Returns the new state. */
     toggle(playerId: string): Promise<boolean>
@@ -260,6 +263,40 @@ export const IPC = {
   waiverAdds: 'waiver:adds',
   waiverStream: 'waiver:stream',
   watchlistToggle: 'watchlist:toggle',
+  playoffsOverview: 'playoffs:overview',
+  playoffsBracket: 'playoffs:bracket',
+  playoffsMatchDetail: 'playoffs:matchDetail',
+  playoffsSeeds: 'playoffs:seeds',
+  playoffsPreview: 'playoffs:preview',
+  playoffsCreate: 'playoffs:create',
+  playoffsCopy: 'playoffs:copy',
+  playoffsSave: 'playoffs:save',
+  playoffsRemove: 'playoffs:remove',
+  playoffsSetOfficial: 'playoffs:setOfficial',
+  playoffsSetOverride: 'playoffs:setOverride',
+  playoffsOdds: 'playoffs:odds',
+  playoffsChallenge: 'playoffs:challenge',
+  playoffsChallengeSave: 'playoffs:challengeSave',
+  playoffsChallengeRemove: 'playoffs:challengeRemove',
+  playoffsEntrySave: 'playoffs:entrySave',
+  playoffsEntryRemove: 'playoffs:entryRemove',
+  playoffsExportCode: 'playoffs:exportCode',
+  playoffsImportCode: 'playoffs:importCode',
+  playoffsSaveImage: 'playoffs:saveImage',
+  playoffsOnlineState: 'playoffs:online:state',
+  playoffsOnlineSignInStart: 'playoffs:online:signInStart',
+  playoffsOnlineSignInCheck: 'playoffs:online:signInCheck',
+  playoffsOnlineJoinClaim: 'playoffs:online:joinClaim',
+  playoffsOnlineSignOut: 'playoffs:online:signOut',
+  playoffsOnlinePublish: 'playoffs:online:publish',
+  playoffsOnlineSettings: 'playoffs:online:settings',
+  playoffsOnlineClaimUndo: 'playoffs:online:claimUndo',
+  playoffsOnlineLeagueDelete: 'playoffs:online:leagueDelete',
+  playoffsOnlineDiscover: 'playoffs:online:discover',
+  playoffsOnlineImportPublished: 'playoffs:online:importPublished',
+  playoffsOnlineEntrySave: 'playoffs:online:entrySave',
+  playoffsOnlineEntryLock: 'playoffs:online:entryLock',
+  playoffsOnlineSync: 'playoffs:online:sync',
   rulesGet: 'rules:get',
   rulesUpdate: 'rules:update',
   rulesReimport: 'rules:reimport',

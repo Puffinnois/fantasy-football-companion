@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fantasycompanion-playoffs",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Request logs would hold client addresses, so they stay off (spec §8.4).
+  "observability": { "enabled": false },
+  "vars": {
+    "SLEEPER_BASE_URL": "https://api.sleeper.app/v1"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fantasycompanion-playoffs",
+      // The deployed database (created 2026-12-20). Local runs ignore it.
+      "database_id": "9b64e3e9-090b-4120-8c79-aa2384b81420",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Approximate and per Cloudflare location. The strict verification caps live in the database.
+  "ratelimits": [
+    {
+      "name": "ADDRESS_LIMITER",
+      "namespace_id": "4101",
+      "simple": { "limit": 120, "period": 60 }
+    },
+    {
+      "name": "SENSITIVE_LIMITER",
+      "namespace_id": "4102",
+      "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "TOKEN_LIMITER",
+      "namespace_id": "4103",
+      "simple": { "limit": 60, "period": 60 }
+    }
+  ],
+  // Daily purge of finished seasons and old verification rows.
+  "triggers": { "crons": ["17 9 * * *"] }
+}

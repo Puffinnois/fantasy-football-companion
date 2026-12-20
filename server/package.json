@@ -1,0 +1,28 @@
+{
+  "name": "@fantasycompanion/playoffs-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Online service for the Playoffs bracket challenge (Cloudflare Workers + D1)",
+  "license": "MIT",
+  "scripts": {
+    "dev": "npm run db:local && wrangler dev",
+    "dev:fake": "npm run db:local && wrangler dev --var SLEEPER_BASE_URL:http://127.0.0.1:8788/v1",
+    "fake-sleeper": "node scripts/fake-sleeper.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "bundle": "wrangler deploy --dry-run --outdir dist"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "typescript": "^5.9.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.176.0"
+  }
+}

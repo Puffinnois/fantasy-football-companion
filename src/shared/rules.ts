@@ -63,6 +63,22 @@ export interface LeagueSettings {
   playoffTeams?: number
   /** Sleeper `playoff_round_type`: 0 one week per round, 1 two-week final, 2 two weeks per round. */
   playoffRoundType?: number
+  /**
+   * Sleeper `playoff_seed_type`: 0 fixed bracket, 1 re-seeded after each round (best seed against
+   * worst left). Not in Sleeper's API docs; read from community code, 1 never observed.
+   */
+  playoffSeedType?: number
+  /**
+   * Sleeper `playoff_type`, the lower bracket's kind: 1 consolation (winners advance), by community
+   * code; 0 presumably the toilet bowl (losers advance). Not in Sleeper's API docs, unconfirmed:
+   * do not base results on it.
+   */
+  playoffType?: number
+  /**
+   * Sleeper `league_average_match`: 1 = an extra game each regular-season week against the league
+   * median. Not in Sleeper's API docs; inferred from the name and the app's setting.
+   */
+  leagueAverageMatch?: boolean
   /** Sleeper `reserve_slots`: IR spots outside the roster size (slice 6c spec §5.4). */
   irSlots?: number
   /** Injury statuses allowed on IR, in `IR_STATUSES` order, `IR` first. */

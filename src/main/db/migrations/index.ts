@@ -12,6 +12,7 @@ import statsViewsSql from './011_stats_views.sql?raw'
 import askExamplesSql from './012_ask_examples.sql?raw'
 import askThreadsSql from './013_ask_threads.sql?raw'
 import askWriterSql from './014_ask_writer.sql?raw'
+import playoffsSql from './015_playoffs.sql?raw'
 
 export interface Migration {
   version: number
@@ -33,5 +34,6 @@ export const migrations: Migration[] = [
   { version: 11, name: 'stats_views', sql: statsViewsSql },
   { version: 12, name: 'ask_examples', sql: askExamplesSql },
   { version: 13, name: 'ask_threads', sql: askThreadsSql },
-  { version: 14, name: 'ask_writer', sql: askWriterSql }
+  { version: 14, name: 'ask_writer', sql: askWriterSql },
+  { version: 15, name: 'playoffs', sql: playoffsSql }
 ]

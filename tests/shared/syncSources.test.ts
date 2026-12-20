@@ -6,6 +6,7 @@ describe('syncSources', () => {
     expect(SYNC_SOURCE_GROUPS).toHaveLength(7)
     expect(syncGroupOf('sleeper:league')).toBe('league')
     expect(syncGroupOf('sleeper:matchups:2026:5')).toBe('league')
+    expect(syncGroupOf('sleeper:bracket:2026')).toBe('league')
     expect(syncGroupOf('sleeper:projections:2026:6')).toBe('projections')
     expect(syncGroupOf('nflverse:stats:2026')).toBe('stats')
     expect(syncGroupOf('sleeper:stats:2026:5')).toBe('stats')

@@ -3,7 +3,7 @@ import { type Db } from '@main/db/connection'
 import { leagueRosterPositions } from '@main/db/repos/leagues'
 import {
   listMatchups,
-  matchupsWeekUpdatedAt,
+  matchupsWeekFinalAt,
   replaceMatchupsWeek,
   type MatchupRecord
 } from '@main/db/repos/matchups'
@@ -22,7 +22,8 @@ const rec = (
   matchupId: 1,
   starters,
   players: [...starters.filter((s) => s !== '0'), 'c'],
-  points
+  points,
+  playersPoints: null
 })
 
 describe('matchups repo', () => {
@@ -52,11 +53,19 @@ describe('matchups repo', () => {
     expect(listMatchups(db, 'L1', 2026).map((r) => r.week)).toEqual([1])
   })
 
-  it('reports when a week was last written', () => {
-    expect(matchupsWeekUpdatedAt(db, 'L1', 2026, 1)).toBeNull()
+  it('reports when a week was last stored after it ended', () => {
+    expect(matchupsWeekFinalAt(db, 'L1', 2026, 1)).toBeNull()
     replaceMatchupsWeek(db, 'L1', 2026, 1, [rec(1, 100)], T1)
-    expect(matchupsWeekUpdatedAt(db, 'L1', 2026, 1)).toBe(T1)
-    expect(matchupsWeekUpdatedAt(db, 'L1', 2025, 1)).toBeNull()
+    expect(matchupsWeekFinalAt(db, 'L1', 2026, 1)).toBeNull()
+    replaceMatchupsWeek(db, 'L1', 2026, 1, [rec(1, 100)], T1, true)
+    expect(matchupsWeekFinalAt(db, 'L1', 2026, 1)).toBe(T1)
+    expect(matchupsWeekFinalAt(db, 'L1', 2025, 1)).toBeNull()
+  })
+
+  it('round-trips the points of every player, null when not stored', () => {
+    const playersPoints = { a: 12.5, b: 0, c: 7.1 }
+    replaceMatchupsWeek(db, 'L1', 2026, 1, [{ ...rec(1, 12.5), playersPoints }, rec(2, 90)], T1)
+    expect(listMatchups(db, 'L1', 2026).map((r) => r.playersPoints)).toEqual([playersPoints, null])
   })
 
   it('exposes the current starters by slot index and the raw roster_positions', () => {

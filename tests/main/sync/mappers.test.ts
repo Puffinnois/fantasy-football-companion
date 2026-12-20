@@ -10,6 +10,7 @@ import {
   mapRules,
   mapTeams
 } from '@main/sync/mappers'
+import type { LeagueSettings } from '@shared/rules'
 import * as fx from '../../fixtures/sleeper'
 
 describe('mappers', () => {
@@ -146,6 +147,16 @@ describe('mappers', () => {
         'T'
       )
       expect(rules.settings.playoffRoundType).toBe(1)
+    })
+
+    it('maps the seed type, the lower bracket type and the median game', () => {
+      const withSettings = (extra: Record<string, number>): LeagueSettings =>
+        mapRules({ ...fx.league, settings: { ...fx.league.settings, ...extra } }, 'T').settings
+      expect(
+        withSettings({ playoff_seed_type: 1, playoff_type: 0, league_average_match: 1 })
+      ).toMatchObject({ playoffSeedType: 1, playoffType: 0, leagueAverageMatch: true })
+      expect(withSettings({ league_average_match: 0 }).leagueAverageMatch).toBe(false)
+      expect(withSettings({}).leagueAverageMatch).toBeUndefined()
     })
 
     it('maps IR slots and the statuses the league allows on IR', () => {

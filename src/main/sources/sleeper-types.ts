@@ -58,6 +58,33 @@ export interface SleeperMatchup {
   starters: string[] | null
   players: string[] | null
   points: number | null
+  /** Points of every rostered player, bench included, in league scoring (not in Sleeper's docs). */
+  players_points?: Record<string, number> | null
+}
+
+/** Where a bracket side comes from: the winner or the loser of match `m` of the same bracket. */
+export interface SleeperBracketFrom {
+  w?: number
+  l?: number
+}
+
+/**
+ * `GET /league/{id}/winners_bracket` and `/losers_bracket`: one row per match. `m` is unique within
+ * one bracket only. A team that first appears in round 2 without a `from` had a bye.
+ */
+export interface SleeperBracketMatch {
+  r: number
+  m: number
+  /** Roster id; null while undecided. Sleeper's docs also allow the `{ w | l }` form here. */
+  t1: number | SleeperBracketFrom | null
+  t2: number | SleeperBracketFrom | null
+  /** Roster ids of the winner and the loser once the match is decided. */
+  w: number | null
+  l: number | null
+  t1_from?: SleeperBracketFrom | null
+  t2_from?: SleeperBracketFrom | null
+  /** The place the match decides within its own bracket (1 = that bracket's final). */
+  p?: number | null
 }
 
 export interface SleeperPlayer {

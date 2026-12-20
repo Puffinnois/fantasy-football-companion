@@ -165,6 +165,10 @@ export function mapRules(l: SleeperLeague, updatedAt: string): Rules {
   if (s.playoff_week_start !== undefined) settings.playoffStartWeek = s.playoff_week_start
   if (s.playoff_teams !== undefined) settings.playoffTeams = s.playoff_teams
   if (s.playoff_round_type !== undefined) settings.playoffRoundType = s.playoff_round_type
+  if (s.playoff_seed_type !== undefined) settings.playoffSeedType = s.playoff_seed_type
+  if (s.playoff_type !== undefined) settings.playoffType = s.playoff_type
+  if (s.league_average_match !== undefined)
+    settings.leagueAverageMatch = s.league_average_match === 1
   if (s.reserve_slots !== undefined) {
     settings.irSlots = s.reserve_slots
     settings.irStatuses = canonicalIrStatuses(

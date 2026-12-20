@@ -4,6 +4,7 @@ import { TopNav, type Screen } from '@/components/TopNav'
 import { UpdateDialog } from '@/components/UpdateDialog'
 import { SetupScreen } from '@/screens/SetupScreen'
 import { LeagueScreen } from '@/screens/LeagueScreen'
+import { PlayoffsScreen } from '@/screens/PlayoffsScreen'
 import { RulesScreen } from '@/screens/RulesScreen'
 import { PlayersScreen } from '@/screens/PlayersScreen'
 import { LineupScreen } from '@/screens/LineupScreen'
@@ -18,10 +19,28 @@ import { useTheme } from '@/lib/theme'
 import { useUpdateState } from '@/lib/useUpdateState'
 import type { NoteContext } from '@shared/devNotes'
 
-const SCREENS: Screen[] = ['setup', 'league', 'rules', 'players', 'lineup', 'trade', 'waivers']
+const SCREENS: Screen[] = [
+  'setup',
+  'league',
+  'playoffs',
+  'rules',
+  'players',
+  'lineup',
+  'trade',
+  'waivers'
+]
 
 /** Screens with an Edition masthead lay out their own scroll regions; the rest scroll as a page. */
-const FULL_BLEED: Screen[] = ['league', 'players', 'lineup', 'trade', 'waivers', 'rules', 'setup']
+const FULL_BLEED: Screen[] = [
+  'league',
+  'playoffs',
+  'players',
+  'lineup',
+  'trade',
+  'waivers',
+  'rules',
+  'setup'
+]
 
 export default function App(): React.JSX.Element {
   // Two products, one app (design handoff 2026-10-16): Fantasy, and Stats, which works without a league.
@@ -44,6 +63,8 @@ export default function App(): React.JSX.Element {
     setFantasyFile(playerId)
     setScreen('players')
   }, [])
+  // Playoffs matchup → Lineup on its week; any other way there opens on the current week.
+  const [lineupWeek, setLineupWeek] = useState<number | null>(null)
   // Spec §9.4: a player file's "Full stats ↗" opens Stats on his dashboard (a defense: its team).
   const [statsFocus, setStatsFocus] = useState<StatsFocus | null>(null)
   const links = useMemo<ProductLinks>(
@@ -78,6 +99,7 @@ export default function App(): React.JSX.Element {
         return
       }
       setProduct('fantasy')
+      setLineupWeek(null)
       const player = data('player').playerId
       if (typeof player === 'string') openPlayer(player)
       else if (SCREENS.includes(context.screen as Screen)) setScreen(context.screen as Screen)
@@ -104,6 +126,7 @@ export default function App(): React.JSX.Element {
       return
     }
     setProduct('fantasy')
+    setLineupWeek(null)
     setScreen(to.screen)
     if (to.screen !== 'players') return
     setFantasyFile(to.playerId)
@@ -216,7 +239,10 @@ export default function App(): React.JSX.Element {
         <div className="flex h-full flex-col">
           <TopNav
             current={screen}
-            onNavigate={setScreen}
+            onNavigate={(to) => {
+              setLineupWeek(null)
+              setScreen(to)
+            }}
             canGoBack={history.canGoBack}
             onBack={goBack}
             hasLeague={hasLeague}
@@ -249,11 +275,22 @@ export default function App(): React.JSX.Element {
               />
             )}
             {screen === 'league' && <LeagueScreen key={dataVersion} onOpenPlayer={openPlayer} />}
+            {screen === 'playoffs' && (
+              <PlayoffsScreen
+                dataVersion={dataVersion}
+                onOpenLineup={(week) => {
+                  setLineupWeek(week)
+                  setScreen('lineup')
+                }}
+              />
+            )}
             {screen === 'rules' && <RulesScreen onSaved={bumpData} />}
             {screen === 'players' && (
               <PlayersScreen dataVersion={dataVersion} focus={focus} onFile={setFantasyFile} />
             )}
-            {screen === 'lineup' && <LineupScreen dataVersion={dataVersion} />}
+            {screen === 'lineup' && (
+              <LineupScreen dataVersion={dataVersion} initialWeek={lineupWeek} />
+            )}
             {screen === 'trade' && <TradeScreen dataVersion={dataVersion} />}
             {screen === 'waivers' && <WaiverScreen dataVersion={dataVersion} />}
           </main>

@@ -81,6 +81,18 @@ describe('normalizeRules', () => {
     expect(out.settings.irStatuses).toEqual(['IR', 'Out', 'COV'])
   })
 
+  it('keeps the playoff settings that have no control on the Rules screen', () => {
+    const playoffs = { playoffSeedType: 1, playoffType: 0, leagueAverageMatch: false }
+    const out = normalizeRules(rules({ settings: { ...rules().settings, ...playoffs } }), T)
+    expect(out.settings).toEqual({ ...rules().settings, ...playoffs })
+    expect(() =>
+      normalizeRules(
+        rules({ settings: { ...rules().settings, leagueAverageMatch: 1 as never } }),
+        T
+      )
+    ).toThrow('leagueAverageMatch must be true or false')
+  })
+
   it('rejects unknown IR statuses and too many IR slots', () => {
     expect(() =>
       normalizeRules(rules({ settings: { ...rules().settings, irStatuses: ['Questionable'] } }), T)
