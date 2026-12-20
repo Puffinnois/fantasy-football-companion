@@ -1,6 +1,6 @@
 # Playoffs — bracket, custom formats and bracket challenge — design
 
-**Date:** 2026-12-19 · **Status:** draft, awaiting approval · **Plans:** PO1 (live Sleeper bracket), PO2 (custom brackets), PO3 (share codes + bracket challenge, local), PO4 (odds and what-ifs), PO5 (online service: live shared picks)
+**Date:** 2026-12-19 · **Status:** approved 2026-12-19, built 2026-12-20 (v0.40.0; service deployed 2026-12-20) · **Plans:** PO1 (live Sleeper bracket), PO2 (custom brackets), PO3 (share codes + bracket challenge, local), PO4 (odds and what-ifs), PO5 (online service: live shared picks)
 
 **Sources:**
 

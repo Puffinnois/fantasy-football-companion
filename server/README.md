@@ -2,7 +2,7 @@
 
 The online half of the Playoffs bracket challenge (design: `docs/superpowers/specs/2026-12-19-playoffs-design.md`, §8). It stores one published bracket per league and season, its challenge settings, and the members' picks. It holds no stats, rosters or scores: each app works out results from its own Sleeper sync.
 
-It is a package of its own, built for Cloudflare Workers with a D1 database. **It is not deployed anywhere.** The app's only contact with it is HTTP.
+It is a package of its own, built for Cloudflare Workers with a D1 database. **Deployed since 2026-12-20** at `https://fantasycompanion-playoffs.puffinn.workers.dev` (the app's built-in address, `DEFAULT_PLAYOFFS_SERVICE`). The app's only contact with it is HTTP.
 
 ## Run and test
 
@@ -262,7 +262,7 @@ To move to another host, write another `Store` and `RateLimiter` and an entry po
 
 ## What a deployment will need
 
-Nothing here has been done. The user has to confirm the host first, then:
+Done once on 2026-12-20; to deploy a new version, run step 3 again (and step 2's `migrations apply` when a migration was added).
 
 1. **A Cloudflare account**, signed in with `npx wrangler login`.
 2. **The database:** `npx wrangler d1 create fantasycompanion-playoffs`, its id put in `wrangler.jsonc` in place of the zeros, then `npx wrangler d1 migrations apply DB --remote`.

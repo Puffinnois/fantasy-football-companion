@@ -14,9 +14,15 @@ export const SETTING_PLAYOFFS_SERVICE = 'playoffs_service_url'
 const signInKey = (leagueId: string): string => `playoffs_online_sign_in:${leagueId}`
 const cacheKey = (leagueId: string): string => `playoffs_online_state:${leagueId}`
 
-/** The address without a trailing slash; null when it is not set, or would send a token in clear. */
-export function serviceAddress(db: Db): string | null {
-  const value = getSetting(db, SETTING_PLAYOFFS_SERVICE)?.trim()
+/** The service the released app talks to (deployed 2026-12-20); the setting above replaces it. */
+export const DEFAULT_PLAYOFFS_SERVICE = 'https://fantasycompanion-playoffs.puffinn.workers.dev'
+
+/**
+ * The address without a trailing slash: the setting, else `fallback`. Null when neither is set, or
+ * when it would send a token in clear.
+ */
+export function serviceAddress(db: Db, fallback: string | null = null): string | null {
+  const value = getSetting(db, SETTING_PLAYOFFS_SERVICE)?.trim() || fallback
   if (!value || !URL.canParse(value)) return null
   const url = new URL(value)
   const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'

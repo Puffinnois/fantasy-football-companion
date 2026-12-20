@@ -32,6 +32,12 @@ vi.mock('@main/playoffs/odds', () => ({
   simulateOdds: () => [{ rosterId: 1, advance: [1, 1], title: 1 }]
 }))
 
+// No built-in service here: the handlers must never reach the deployed one from a test.
+vi.mock('@main/playoffs/onlineStore', async (importActual) => ({
+  ...(await importActual<typeof import('@main/playoffs/onlineStore')>()),
+  DEFAULT_PLAYOFFS_SERVICE: null
+}))
+
 /** Every method of the contract, so that a new one without a handler fails to compile or here. */
 type Screen = Omit<PlayoffsApi, 'online'>
 const METHODS: Record<keyof Screen, string> = {
@@ -161,7 +167,7 @@ describe('playoffs handlers', () => {
 })
 
 describe('online handlers', () => {
-  it('answer "not configured" until the app has a service address', async () => {
+  it('answer "not configured" without a service address', async () => {
     const { state, ...methods } = ONLINE
     const ask = (channel: string, ...args: unknown[]): unknown =>
       (electron.handlers.get(channel) as Handler)({ sender }, ...args)

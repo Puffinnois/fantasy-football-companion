@@ -79,6 +79,7 @@ describe('settings', () => {
   it('needs an address, and a safe one', () => {
     const { db } = computer(service, ANN, { address: null })
     expect(serviceAddress(db)).toBeNull()
+    expect(serviceAddress(db, 'https://default.example')).toBe('https://default.example')
     for (const [value, address] of [
       ['https://a.test/x/', 'https://a.test/x'],
       ['http://localhost:8787', 'http://localhost:8787'],

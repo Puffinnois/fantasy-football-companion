@@ -52,6 +52,8 @@ export interface OnlineDeps extends PlayoffsDeps {
   /** Electron's `safeStorage`: the device token is stored only encrypted. */
   keys: KeyStore
   fetch?: typeof fetch
+  /** The service used while the address setting is empty; without one the online parts are off. */
+  defaultAddress?: string | null
 }
 
 /** The same methods as the screen's, except that `state` answers at once. */
@@ -123,7 +125,7 @@ export function createPlayoffsOnline(deps: OnlineDeps): PlayoffsOnline {
   }
 
   function begin(): Call {
-    const address = serviceAddress(db)
+    const address = serviceAddress(db, deps.defaultAddress ?? null)
     if (!address) throw NOT_CONFIGURED()
     const data = app.dataOrNull()
     if (!data) throw refusal('no_league', 'Import your league first.')
@@ -413,7 +415,7 @@ export function createPlayoffsOnline(deps: OnlineDeps): PlayoffsOnline {
     invalidate: app.invalidate,
 
     state(bracketId) {
-      const address = serviceAddress(db)
+      const address = serviceAddress(db, deps.defaultAddress ?? null)
       const leagueId = deps.leagueId()
       const empty: OnlineState = {
         configured: address !== null,

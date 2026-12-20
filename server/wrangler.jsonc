@@ -12,8 +12,8 @@
     {
       "binding": "DB",
       "database_name": "fantasycompanion-playoffs",
-      // Placeholder: replaced by the id `wrangler d1 create` prints. Local runs ignore it.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // The deployed database (created 2026-12-20). Local runs ignore it.
+      "database_id": "9b64e3e9-090b-4120-8c79-aa2384b81420",
       "migrations_dir": "migrations"
     }
   ],

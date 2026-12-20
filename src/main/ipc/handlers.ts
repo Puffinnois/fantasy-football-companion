@@ -27,6 +27,7 @@ import type { NewsCache } from '@main/news/newsCache'
 import { createPlayoffsApp, type PlayoffsApp } from '@main/playoffs/app'
 import { saveWindowImage } from '@main/playoffs/appImage'
 import { createPlayoffsOnline, type PlayoffsOnline } from '@main/playoffs/online'
+import { DEFAULT_PLAYOFFS_SERVICE } from '@main/playoffs/onlineStore'
 import { evaluateTrade } from '@main/trade/evaluate'
 import { tradePool } from '@main/trade/pool'
 import { suggestRuns, type SuggestRuns } from '@main/trade/suggestRun'
@@ -605,7 +606,8 @@ function registerPlayoffsOnline(ctx: AppContext, leagueId: () => string | null):
     db: ctx.db,
     leagueId,
     lineup: (id, season) => cachedLineup(ctx, id, season),
-    keys: safeStorageKeys(safeStorage)
+    keys: safeStorageKeys(safeStorage),
+    defaultAddress: DEFAULT_PLAYOFFS_SERVICE
   })
   activeOnline = online
 
