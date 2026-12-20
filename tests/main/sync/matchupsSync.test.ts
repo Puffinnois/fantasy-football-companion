@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '@main/db/connection'
-import { listMatchups } from '@main/db/repos/matchups'
+import { listMatchups, replaceMatchupsWeek } from '@main/db/repos/matchups'
 import { setNflState } from '@main/db/repos/state'
 import type { SleeperClient } from '@main/sources/sleeper'
 import type { SleeperMatchup } from '@main/sources/sleeper-types'
@@ -12,6 +12,7 @@ import {
 } from '@main/sync/matchupsSync'
 import type { SyncDeps } from '@main/sync/step'
 import { seedLeague, SEED_TS } from '../../fixtures/db'
+import * as po from '../../fixtures/playoffs'
 import * as fx from '../../fixtures/sleeper'
 
 const T0 = new Date('2026-09-20T12:00:00.000Z')
@@ -33,14 +34,30 @@ describe('mapMatchups', () => {
       matchupId: null,
       starters: [],
       players: [],
-      points: 0
+      points: 0,
+      playersPoints: null
     })
     expect(mapMatchups(items)[1]).toEqual({
       rosterId: 1,
       matchupId: 1,
       starters: ['4866', '6794', '0', 'LAR'],
       players: ['4866', '6794', '8259', 'LAR'],
-      points: 101
+      points: 101,
+      playersPoints: null
+    })
+  })
+})
+
+describe('mapMatchups on a real playoff week', () => {
+  it('keeps every roster, the two outside both brackets included, with player points', () => {
+    const rows = mapMatchups(po.matchupsWeek15)
+    expect(rows).toHaveLength(16)
+    expect(rows.filter((r) => r.matchupId === null).map((r) => r.rosterId)).toEqual(
+      expect.arrayContaining([7, 12])
+    )
+    expect(rows.find((r) => r.rosterId === 1)?.playersPoints).toMatchObject({
+      '9753': 7.7,
+      '13414': 9.1
     })
   })
 })
@@ -88,6 +105,52 @@ describe('refreshMatchups', () => {
     const third = vi.fn(async (_l: string, week: number) => fx.matchups(week))
     await refreshMatchups(deps(db, third, stale), 'L1', false)
     expect(third).toHaveBeenCalledTimes(18)
+  })
+
+  const atWeek = (week: number, displayWeek = week, seasonType = 'regular'): void =>
+    setNflState(db, { season: '2026', week, displayWeek, seasonType, fetchedAt: SEED_TS })
+  const weeksFetched = async (now: Date): Promise<number[]> => {
+    const client = vi.fn(async (_l: string, week: number) => fx.matchups(week))
+    await refreshMatchups(deps(db, client, now), 'L1', false)
+    return client.mock.calls.map((c) => c[1])
+  }
+  const DAY = 24 * 60 * 60 * 1000
+
+  it('refetches a week stored while it was being played once it is over, then keeps it', async () => {
+    const partial = vi.fn(async (_l: string, week: number) =>
+      fx.matchups(week).map((m) => ({ ...m, points: week === 3 ? 7 : m.points }))
+    )
+    await refreshMatchups(deps(db, partial), 'L1', false)
+    atWeek(4)
+    const full = vi.fn(async (_l: string, week: number) =>
+      fx.matchups(week).map((m) => ({ ...m, points: 120 }))
+    )
+    await refreshMatchups(deps(db, full, new Date(T0.getTime() + 3 * DAY)), 'L1', false)
+    expect(full.mock.calls.map((c) => c[1])[0]).toBe(3)
+    const week3 = listMatchups(db, 'L1', 2026).filter((r) => r.week === 3)
+    expect(week3.map((r) => r.points)).toEqual([120, 120])
+    expect((await weeksFetched(new Date(T0.getTime() + 4 * DAY)))[0]).toBe(4)
+  })
+
+  it('refetches rows from before the final flag once', async () => {
+    const ts = new Date(T0.getTime() - DAY).toISOString()
+    for (const week of [1, 2])
+      replaceMatchupsWeek(db, 'L1', 2026, week, mapMatchups(fx.matchups(week)), ts)
+    expect((await weeksFetched(T0)).slice(0, 3)).toEqual([1, 2, 3])
+    expect((await weeksFetched(T0))[0]).toBe(3)
+  })
+
+  it('does not call a week over while Sleeper still displays it', async () => {
+    atWeek(3, 2)
+    await weeksFetched(T0)
+    atWeek(3)
+    expect((await weeksFetched(T0)).slice(0, 2)).toEqual([2, 3])
+  })
+
+  it('treats every week as over in the NFL postseason, which counts from week 1', async () => {
+    atWeek(1, 1, 'post')
+    expect(await weeksFetched(T0)).toHaveLength(18)
+    expect(await weeksFetched(T0)).toEqual([])
   })
 
   it('force refetches everything and an empty answer clears a stored week', async () => {

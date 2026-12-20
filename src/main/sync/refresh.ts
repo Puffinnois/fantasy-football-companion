@@ -1,5 +1,6 @@
 import { pruneSyncLog } from '@main/db/repos/syncLog'
 import type { SyncResult } from '@shared/types'
+import { refreshBracket } from './bracketSync'
 import { refreshExperts, type ExpertSyncDeps } from './expertSync'
 import { refreshNflverse, type NflverseSyncDeps } from './nflverseSync'
 import { snapshotRos } from './snapshotSync'
@@ -14,9 +15,10 @@ export type AppSyncDeps = NflverseSyncDeps & ExpertSyncDeps
 const SYNC_LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
 /**
- * Refresh button / on-launch: Sleeper first (it sets the NFL season), then Sleeper's weekly stats,
- * then nflverse (which recomputes points when either stats source changed), then the expert layer
- * (it needs the crosswalk), then trending adds and the weekly snapshot that records them.
+ * Refresh button / on-launch: Sleeper first (it sets the NFL season), then the league's playoff
+ * bracket (it needs the teams' records), then Sleeper's weekly stats, then nflverse (which
+ * recomputes points when either stats source changed), then the expert layer (it needs the
+ * crosswalk), then trending adds and the weekly snapshot that records them.
  */
 export async function refreshAll(
   deps: AppSyncDeps,
@@ -24,6 +26,7 @@ export async function refreshAll(
 ): Promise<SyncResult> {
   pruneSyncLog(deps.db, new Date(nowOf(deps).getTime() - SYNC_LOG_RETENTION_MS).toISOString())
   const sleeper = await refreshSleeper(deps, options)
+  const bracket = await refreshBracket(deps)
   const playersChanged = sleeper.steps.some((s) => s.source === SOURCE_PLAYERS && s.status === 'ok')
   const stats = await refreshSleeperStats(deps, options)
   const sleeperStatsChanged = stats.steps.some((s) => s.status === 'ok')
@@ -34,6 +37,7 @@ export async function refreshAll(
   return {
     steps: [
       ...sleeper.steps,
+      ...bracket.steps,
       ...stats.steps,
       ...nflverse.steps,
       ...experts.steps,
@@ -50,6 +54,7 @@ export async function importAll(
   myUserId: string | null
 ): Promise<SyncResult> {
   const sleeper = await importLeague(deps, leagueId, myUserId)
+  const bracket = await refreshBracket(deps)
   const stats = await refreshSleeperStats(deps)
   const nflverse = await refreshNflverse(deps, { playersChanged: true })
   const experts = await refreshExperts(deps)
@@ -58,6 +63,7 @@ export async function importAll(
   return {
     steps: [
       ...sleeper.steps,
+      ...bracket.steps,
       ...stats.steps,
       ...nflverse.steps,
       ...experts.steps,

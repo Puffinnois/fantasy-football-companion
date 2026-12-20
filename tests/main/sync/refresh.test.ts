@@ -24,6 +24,8 @@ describe('refreshAll / importAll', () => {
     getProjections: vi.fn(async () => []),
     getStats: vi.fn(async () => []),
     getMatchups: vi.fn(async () => []),
+    getWinnersBracket: vi.fn(async () => []),
+    getLosersBracket: vi.fn(async () => []),
     getTrendingAdds: vi.fn(async () => [{ player_id: '4866', count: 12 }])
   }
   const nflverse: NflverseClient = {
@@ -71,5 +73,17 @@ describe('refreshAll / importAll', () => {
       refreshedSources.indexOf('nflverse:crosswalk')
     )
     expect(sources).toContain('sleeper:stats:2026:2')
+    // Week 2 is too early for the playoff bracket.
+    expect([...sources, ...refreshedSources]).not.toContain('sleeper:bracket:2026')
+  })
+
+  it('syncs the playoff bracket after the Sleeper steps, on import and on refresh', async () => {
+    vi.mocked(sleeper.getNflState).mockResolvedValue({ ...fx.nflState, week: 15, display_week: 15 })
+    for (const run of [importAll(deps(), 'L1', 'u1'), null]) {
+      const steps = (await (run ?? refreshAll(deps()))).steps
+      const at = (source: string): number => steps.findIndex((s) => s.source === source)
+      expect(at('sleeper:bracket:2026')).toBeGreaterThan(at('sleeper:matchups:2026'))
+      expect(steps[at('sleeper:bracket:2026')].message).toBe('bracket not published yet')
+    }
   })
 })

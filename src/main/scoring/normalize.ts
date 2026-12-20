@@ -16,6 +16,8 @@ const OPTIONAL_SETTINGS = [
   'playoffStartWeek',
   'playoffTeams',
   'playoffRoundType',
+  'playoffSeedType',
+  'playoffType',
   'irSlots'
 ] as const
 
@@ -73,6 +75,12 @@ export function normalizeRules(input: Rules, updatedAt: string): Rules {
     const value = s[key]
     if (value === undefined) continue
     settings[key] = wholeNumber(value, key, 0)
+  }
+  if (s.leagueAverageMatch !== undefined) {
+    if (typeof s.leagueAverageMatch !== 'boolean') {
+      throw new Error('leagueAverageMatch must be true or false')
+    }
+    settings.leagueAverageMatch = s.leagueAverageMatch
   }
   if (settings.irSlots !== undefined && settings.irSlots > MAX_IR_SLOTS) {
     throw new Error(`IR slots must be at most ${MAX_IR_SLOTS}`)
