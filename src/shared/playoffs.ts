@@ -8,7 +8,8 @@ export type BracketSection = 'main' | 'consolation'
 
 /**
  * Where a side of a match comes from (spec §4.1).
- * `qualifier`: the team ranked `rank` (1 = best round score) among those a points round let through.
+ * `qualifier`: the team ranked `rank` (1 = best round score) in a points round. A `rank` above the
+ * round's `advance` is an eliminated team, used to feed the consolation.
  */
 export type Slot =
   | { seed: number }
@@ -34,7 +35,7 @@ export interface BracketMatch {
   round: number
   a: Slot
   b: Slot
-  /** The place this match decides (1 = final, 3 = third place). */
+  /** The place this match decides within its section (1 = that section's final, 3 = third place). */
   place?: number
 }
 
@@ -200,8 +201,8 @@ export interface ResolvedBracket {
   pointsRounds: ResolvedPointsRound[]
   /** Teams that sit out a round with a bye. */
   byes: { section: BracketSection; round: number; rosterId: number }[]
-  /** Decided places, best first (place 1 = champion). */
-  places: { place: number; rosterId: number }[]
+  /** Decided places within each section, best first (main place 1 = champion). */
+  places: { section: BracketSection; place: number; rosterId: number }[]
 }
 
 /** Bracket challenge (spec §6). */
