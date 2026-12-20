@@ -124,8 +124,9 @@ function SideRow({
     <>
       <Seed seed={side.seed} />
       <span
+        title={name ?? undefined}
         className={cn(
-          'min-w-0 flex-1 truncate text-[13.5px] leading-[1.1]',
+          'min-w-0 flex-1 line-clamp-2 break-words text-[13.5px] leading-[1.1]',
           name === null
             ? 'text-fg-3 italic'
             : won
@@ -300,7 +301,7 @@ function ByeCard({
       )}
     >
       <Seed seed={seed} />
-      <span className="min-w-0 flex-1 truncate text-[13px] leading-[1.1] font-medium text-fg-2">
+      <span className="min-w-0 flex-1 line-clamp-2 break-words text-[13px] leading-[1.1] font-medium text-fg-2">
         {teamName(teams, bye.rosterId) ?? slotPlaceholder(bye.slot, reseed)}
       </span>
       <ToneChip tone="dashed" className="text-[11px] tracking-[0.1em]">
@@ -341,8 +342,9 @@ function PointsList({
             </span>
             <Seed seed={row.seed} />
             <span
+              title={name ?? undefined}
               className={cn(
-                'min-w-0 flex-1 truncate text-[13px] leading-[1.1]',
+                'min-w-0 flex-1 line-clamp-2 break-words text-[13px] leading-[1.1]',
                 name === null ? 'text-fg-3 italic' : 'font-semibold',
                 row.advanced === false && 'font-normal text-fg-3'
               )}
