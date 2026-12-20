@@ -327,10 +327,10 @@ export function resolveBracket(
       m.place === undefined || m.winner === null || m.loser === null
         ? []
         : [
-            { place: m.place, rosterId: m.winner },
-            { place: m.place + 1, rosterId: m.loser }
+            { section: m.section, place: m.place, rosterId: m.winner },
+            { section: m.section, place: m.place + 1, rosterId: m.loser }
           ]
     )
-    .sort((a, b) => a.place - b.place)
+    .sort((a, b) => (a.section === b.section ? a.place - b.place : a.section === 'main' ? -1 : 1))
   return { bracketId: bracket.id, revision: bracket.revision, matches, pointsRounds, byes, places }
 }

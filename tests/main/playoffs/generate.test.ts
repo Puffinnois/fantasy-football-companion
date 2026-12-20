@@ -129,7 +129,7 @@ describe('generateBracket', () => {
         'L main-r1-m2 v L main-r1-m1',
         'L main-r1-m4 v L main-r1-m3'
       ])
-      expect(b.matches.at(-1)?.place).toBe(5)
+      expect(b.matches.at(-1)?.place).toBe(1)
     })
 
     it('opens with a points round when the weeks left are too few', () => {
@@ -143,7 +143,7 @@ describe('generateBracket', () => {
         { section: 'consolation', index: 2, weeks: [16], kind: 'h2h' }
       ])
       expect(pairs(b, 2, 'consolation')).toEqual(['Q1 v Q2'])
-      expect(b.matches.at(-1)?.place).toBe(5)
+      expect(b.matches.at(-1)?.place).toBe(1)
       expect(mainField(b)).toEqual(ids(16))
     })
 
@@ -161,7 +161,7 @@ describe('generateBracket', () => {
       expect(b.entrants).toHaveLength(10)
       expect(pairs(b, 1, 'consolation')).toEqual(['7 v 10', '8 v 9'])
       expect(b.rounds.filter((r) => r.section === 'consolation')).toHaveLength(2)
-      expect(b.matches.at(-1)?.place).toBe(7)
+      expect(b.matches.at(-1)?.place).toBe(1)
       expect(mainField(b)).toEqual(ids(6))
     })
 

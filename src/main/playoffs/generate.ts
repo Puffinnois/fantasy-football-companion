@@ -42,8 +42,7 @@ function seedOrder(size: number): number[] {
 function buildSection(
   section: BracketSection,
   entry: Slot[],
-  plan: RoundPlan[],
-  finalPlace: number
+  plan: RoundPlan[]
 ): { rounds: BracketRound[]; matches: BracketMatch[] } {
   const rounds: BracketRound[] = []
   const matches: BracketMatch[] = []
@@ -74,7 +73,7 @@ function buildSection(
         continue
       }
       const id = `${ID_PREFIX[section]}-r${round}-m${++number}`
-      matches.push({ id, section, round, a, b, ...(isFinal ? { place: finalPlace } : {}) })
+      matches.push({ id, section, round, a, b, ...(isFinal ? { place: 1 } : {}) })
       next.push({ winnerOf: id })
     }
     alive = next
@@ -83,12 +82,11 @@ function buildSection(
   return { rounds, matches }
 }
 
-/** The kind of each main round, and how many teams are left after the first one. */
-function planMain(options: GenerateOptions): { advances: (number | undefined)[]; left: number } {
+/** Each main round in order: how many a points round lets through, undefined for head-to-head. */
+function planMain(options: GenerateOptions): (number | undefined)[] {
   const pointsRounds = options.pointsRounds ?? {}
   const advances: (number | undefined)[] = []
   let alive = options.rosterIds.length
-  let left = 0
   while (alive > 1) {
     const round = advances.length + 1
     const advance = pointsRounds[round]
@@ -103,13 +101,12 @@ function planMain(options: GenerateOptions): { advances: (number | undefined)[];
       alive = advance
     }
     advances.push(advance)
-    if (round === 1) left = alive
   }
   const extra = Object.keys(pointsRounds).find((r) => advances[Number(r) - 1] === undefined)
   if (extra !== undefined) {
     throw new Error(`There is no round ${extra} to play as a points round.`)
   }
-  return { advances, left }
+  return advances
 }
 
 function scheduleWeeks(startWeek: number, weeksPerRound: number[]): number[][] {
@@ -155,7 +152,7 @@ export function generateBracket(options: GenerateOptions): Bracket {
   if (field < 2) throw new Error('A bracket needs at least two teams.')
   if (new Set(teams).size !== teams.length) throw new Error('A team is in the bracket twice.')
 
-  const { advances, left } = planMain(options)
+  const advances = planMain(options)
   const needed = advances.length
   if (options.weeksPerRound.length !== needed) {
     throw new Error(
@@ -166,8 +163,7 @@ export function generateBracket(options: GenerateOptions): Bracket {
   const main = buildSection(
     'main',
     rosterIds.map((_, i) => ({ seed: i + 1 })),
-    advances.map((advance, i) => ({ weeks: weeks[i], advance })),
-    1
+    advances.map((advance, i) => ({ weeks: weeks[i], advance }))
   )
   const rounds = main.rounds
   const matches = main.matches
@@ -212,7 +208,7 @@ export function generateBracket(options: GenerateOptions): Bracket {
           advance: i === 0 ? 2 ** (available.length - 1) : undefined
         }))
       : available.slice(0, rest).map((w) => ({ weeks: w }))
-    const section = buildSection('consolation', entry, plan, (fromLosers ? left : field) + 1)
+    const section = buildSection('consolation', entry, plan)
     rounds.push(...section.rounds)
     matches.push(...section.matches)
   }

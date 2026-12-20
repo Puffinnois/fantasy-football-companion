@@ -117,8 +117,8 @@ describe('states', () => {
     const full = [...scores.slice(0, 4), ...week(16, { 1: 90, 3: 91 })]
     const r = resolveBracket(b, full, ctx(16, { seasonComplete: true }))
     expect(r.places).toEqual([
-      { place: 1, rosterId: 3 },
-      { place: 2, rosterId: 1 }
+      { section: 'main', place: 1, rosterId: 3 },
+      { section: 'main', place: 2, rosterId: 1 }
     ])
     expect(match(r, 'main-r2-m1').a.projected).toBeNull()
   })
@@ -268,15 +268,29 @@ describe('byes and places', () => {
     expect(resolveBracket(generate(16), chalk(16), ctx(18)).byes).toEqual([])
   })
 
-  it('places the teams of both consolation kinds', () => {
+  it('numbers places within each section, main first', () => {
+    const place = (section: string, n: number, rosterId: number): object => ({
+      section,
+      place: n,
+      rosterId
+    })
     const losers = generate(8, { thirdPlace: true, consolation: 'firstRoundLosers' })
     const a = resolveBracket(losers, chalk(8), ctx(18))
-    expect(a.places).toEqual([1, 2, 3, 4, 5, 6].map((n) => ({ place: n, rosterId: n })))
+    expect(a.places).toEqual([
+      ...[1, 2, 3, 4].map((n) => place('main', n, n)),
+      place('consolation', 1, 5),
+      place('consolation', 2, 6)
+    ])
 
     const leftOut = generate(4, { consolation: 'leftOut', leftOut: [5, 6, 7] })
     const c = resolveBracket(leftOut, chalk(7), ctx(17))
     expect(c.byes).toEqual([{ section: 'consolation', round: 1, rosterId: 5 }])
-    expect(c.places).toEqual([1, 2, 5, 6].map((n) => ({ place: n, rosterId: n })))
+    expect(c.places).toEqual([
+      place('main', 1, 1),
+      place('main', 2, 2),
+      place('consolation', 1, 5),
+      place('consolation', 2, 6)
+    ])
   })
 })
 
@@ -320,10 +334,10 @@ describe('points rounds', () => {
   it('plays through to a champion and a consolation winner', () => {
     const r = resolveBracket(b, [...upset, ...chalk(16).filter((s) => s.week > 15)], ctx(18))
     expect(r.places).toEqual([
-      { place: 1, rosterId: 13 },
-      { place: 2, rosterId: 14 },
-      { place: 5, rosterId: 1 },
-      { place: 6, rosterId: 2 }
+      { section: 'main', place: 1, rosterId: 13 },
+      { section: 'main', place: 2, rosterId: 14 },
+      { section: 'consolation', place: 1, rosterId: 1 },
+      { section: 'consolation', place: 2, rosterId: 2 }
     ])
   })
 
