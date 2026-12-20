@@ -1,0 +1,1041 @@
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import {
+  EditionFooter,
+  Masthead,
+  ModeTabs,
+  ScoreLabel,
+  Swatch,
+  ToneChip
+} from '@/components/edition'
+import { api } from '@/lib/api'
+import { useNoteContext } from '@/lib/dev/noteContext'
+import { errorMessage } from '@/lib/format'
+import {
+  applySeedRule,
+  draftNote,
+  draftOf,
+  draftToBracket,
+  newDraft,
+  previewFits,
+  previewKey,
+  sameDraft,
+  shapeChanged,
+  structuralChange,
+  type Draft
+} from '@/lib/playoffsDraft'
+import {
+  applyPick,
+  newEntry,
+  openRounds,
+  renewEntry,
+  tiebreakOpen,
+  toggleRoundPick
+} from '@/lib/playoffsPicks'
+import {
+  bracketTabs,
+  champion,
+  currentRoundLabel,
+  hasFinalRound,
+  mySeed,
+  NEW_BRACKET,
+  screenState,
+  sectionRounds,
+  teamName
+} from '@/lib/playoffsView'
+import { cn } from '@/lib/utils'
+import type {
+  BracketSection,
+  ChallengeEntry,
+  SeedRule,
+  SharePayload,
+  StandingRow,
+  TeamOdds
+} from '@shared/playoffs'
+import type {
+  BracketView,
+  ChallengeView,
+  EntryProblemView,
+  PlayoffsOverview
+} from '@shared/playoffsApi'
+import { BracketBoard, type PicksOverlay } from './playoffs/BracketBoard'
+import { ChallengePanel } from './playoffs/ChallengePanel'
+import { CustomisePanel } from './playoffs/CustomisePanel'
+import { ImportPanel } from './playoffs/ImportPanel'
+import { MatchPanel } from './playoffs/MatchPanel'
+import { OddsList } from './playoffs/OddsList'
+import { ConfirmStrip, Pill, type Confirmation } from './playoffs/parts'
+
+type Panel = 'match' | 'customise' | 'challenge'
+const PANELS: { key: Panel; label: string }[] = [
+  { key: 'match', label: 'Matchup' },
+  { key: 'customise', label: 'Customise' },
+  { key: 'challenge', label: 'Challenge' }
+]
+/** A pause in editing before the draft is built again. */
+const PREVIEW_DELAY = 200
+
+/** Something main answered for `key`; another key means it is out of date. */
+interface Keyed<T> {
+  key: string
+  data: T | null
+  error: string | null
+}
+
+const frame = (): Promise<void> =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+
+interface PlayoffsScreenProps {
+  dataVersion: number
+  onOpenLineup?: () => void
+}
+
+/** Playoffs spec §9: the bracket, its customiser and the bracket challenge. */
+export function PlayoffsScreen({
+  dataVersion,
+  onOpenLineup
+}: PlayoffsScreenProps): React.JSX.Element {
+  const [league, setLeague] = useState<string | null>(null)
+  const [overview, setOverview] = useState<PlayoffsOverview | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState<Confirmation | null>(null)
+  /** Bumped after a change, so the overview and the open bracket are read again. */
+  const [changes, setChanges] = useState(0)
+
+  const [picked, setPicked] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState<Keyed<BracketView> | null>(null)
+  const [section, setSection] = useState<BracketSection>('main')
+  const [panel, setPanel] = useState<Panel>('match')
+  const [matchId, setMatchId] = useState<string | null>(null)
+  const [importing, setImporting] = useState(false)
+
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [preview, setPreview] = useState<(Keyed<BracketView> & { owner: string }) | null>(null)
+  const [seedRows, setSeedRows] = useState<Partial<Record<SeedRule, StandingRow[]>>>({})
+
+  const [challenge, setChallenge] = useState<Keyed<ChallengeView> | null>(null)
+  const [entryId, setEntryId] = useState<string | null>(null)
+  const [entryDraft, setEntryDraft] = useState<ChallengeEntry | null>(null)
+  const [problems, setProblems] = useState<EntryProblemView[]>([])
+
+  const [oddsOn, setOddsOn] = useState(false)
+  const [odds, setOdds] = useState<Keyed<TeamOdds[]> | null>(null)
+
+  const [capturing, setCapturing] = useState(false)
+  const areaRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    void api.league
+      .get()
+      .then((l) => setLeague(l?.name ?? null))
+      .catch(() => undefined)
+  }, [dataVersion])
+
+  useEffect(() => {
+    let cancelled = false
+    void api.playoffs
+      .overview()
+      .then((o) => {
+        if (!cancelled) setOverview(o)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorMessage(err))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [dataVersion, changes])
+
+  // --- which bracket ---
+
+  const isNew = picked === NEW_BRACKET
+  const known = overview?.brackets ?? []
+  const openId = isNew
+    ? null
+    : picked !== null && (known.some((b) => b.id === picked) || loaded?.key === picked)
+      ? picked
+      : (overview?.defaultBracketId ?? known[0]?.id ?? null)
+  const summary = known.find((b) => b.id === openId) ?? null
+  const sleeper = known.find((b) => b.source === 'sleeper') ?? null
+  const readOnly = overview?.seasonComplete ?? false
+
+  useEffect(() => {
+    if (openId === null) return
+    let cancelled = false
+    void api.playoffs
+      .bracket(openId)
+      .then((data) => {
+        if (!cancelled) setLoaded({ key: openId, data, error: null })
+      })
+      .catch((err) => {
+        if (!cancelled) setLoaded({ key: openId, data: null, error: errorMessage(err) })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [openId, dataVersion, changes])
+
+  // A re-read keeps the bracket on screen until the new one is in.
+  const view = openId !== null && loaded?.key === openId ? loaded.data : null
+  const viewError = openId !== null && loaded?.key === openId ? loaded.error : null
+  const revision = view?.bracket.revision ?? null
+
+  // --- the customise draft ---
+
+  const base = view?.bracket.source === 'custom' ? draftOf(view.bracket) : null
+  const editing = draft ?? base
+  const dirty = draft !== null && (isNew || (base !== null && !sameDraft(draft, base)))
+  const toPreview =
+    dirty && draft && (!base || previewKey(draft) !== previewKey(base)) ? previewKey(draft) : null
+  const owner = isNew ? NEW_BRACKET : openId
+  useEffect(() => {
+    if (toPreview === null || owner === null) return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      void api.playoffs
+        .preview({ ...(JSON.parse(toPreview) as Draft), name: 'Preview' })
+        .then((data) => {
+          if (!cancelled) setPreview({ owner, key: toPreview, data, error: null })
+        })
+        .catch((err) => {
+          if (cancelled) return
+          // The last bracket that worked stays up behind the message.
+          setPreview((p) => ({
+            owner,
+            key: toPreview,
+            data: p?.owner === owner ? p.data : null,
+            error: errorMessage(err)
+          }))
+        })
+    }, PREVIEW_DELAY)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [toPreview, owner])
+
+  // A larger field takes its teams in the order of the rule the bracket is seeded by.
+  const rule = editing?.format.seedRule ?? null
+  const needRows =
+    panel === 'customise' && rule !== null && rule !== 'manual' && rule !== 'record' && !readOnly
+      ? rule
+      : null
+  useEffect(() => {
+    if (needRows === null) return
+    let cancelled = false
+    void api.playoffs
+      .seeds(needRows)
+      .then((rows) => {
+        if (!cancelled) setSeedRows((s) => ({ ...s, [needRows]: rows }))
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [needRows, dataVersion])
+
+  const built = toPreview !== null && preview?.owner === owner ? preview : null
+  const reshaped = draft !== null && (!base || shapeChanged(base, draft))
+  const previewView =
+    built?.data && draft && previewFits(view, draft, built.data) ? built.data : null
+  const shown = previewView ?? view
+  const builtNow = built?.key === toPreview && built.error === null ? built.data : null
+  const canSave = dirty && draft.name.trim() !== '' && (!reshaped || builtNow !== null)
+
+  // --- challenge ---
+
+  const challengeKey =
+    openId !== null && revision !== null ? `${openId}|${revision}|${dataVersion}|${changes}` : null
+  const wantChallenge = panel === 'challenge'
+  useEffect(() => {
+    if (!wantChallenge || challengeKey === null || openId === null) return
+    let cancelled = false
+    void api.playoffs
+      .challenge(openId)
+      .then((data) => {
+        if (!cancelled) setChallenge({ key: challengeKey, data, error: null })
+      })
+      .catch((err) => {
+        if (!cancelled) setChallenge({ key: challengeKey, data: null, error: errorMessage(err) })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [wantChallenge, challengeKey, openId])
+  // Stays up while it is read again, as long as it is this bracket's.
+  const contest = challenge?.data?.bracketId === openId ? challenge.data : null
+  const contestError = challenge?.key === challengeKey ? challenge.error : null
+  const settings = contest?.settings ?? null
+  const entry = entryDraft ?? contest?.entries.find((e) => e.id === entryId) ?? null
+  const open =
+    view && settings && entry && !entry.house && !readOnly
+      ? openRounds(view.bracket, view.resolved, settings.mode, contest?.lockedRounds ?? [])
+      : []
+
+  // --- odds ---
+
+  const oddsKey = oddsOn ? challengeKey : null
+  useEffect(() => {
+    if (oddsKey === null || openId === null) return
+    let cancelled = false
+    void api.playoffs
+      .odds(openId)
+      .then((data) => {
+        if (!cancelled) setOdds({ key: oddsKey, data, error: null })
+      })
+      .catch((err) => {
+        if (!cancelled) setOdds({ key: oddsKey, data: null, error: errorMessage(err) })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [oddsKey, openId])
+
+  useNoteContext(
+    'bracket',
+    view ? { label: view.bracket.name, data: { bracketId: view.bracket.id, matchId } } : null
+  )
+
+  // --- actions ---
+
+  /** Runs a change, then reads everything again. False when it failed; the message is shown. */
+  async function act(change: () => Promise<void>): Promise<boolean> {
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      await change()
+      return true
+    } catch (err) {
+      setError(errorMessage(err))
+      return false
+    } finally {
+      // Also after a failure: a change of several steps may have done some of them.
+      setChanges((c) => c + 1)
+      setBusy(false)
+    }
+  }
+
+  function show(id: string, next: BracketView | null = null): void {
+    setPicked(id)
+    if (next) setLoaded({ key: id, data: next, error: null })
+    setDraft(null)
+    setPreview(null)
+    setEntryId(null)
+    setEntryDraft(null)
+    setProblems([])
+    setMatchId(null)
+    setSection('main')
+    setConfirm(null)
+  }
+
+  /** Takes a deleted bracket off the switcher without waiting for the next overview. */
+  function forget(id: string): void {
+    setOverview(
+      (o) =>
+        o && {
+          ...o,
+          brackets: o.brackets.filter((b) => b.id !== id),
+          defaultBracketId: o.defaultBracketId === id ? (sleeper?.id ?? null) : o.defaultBracketId
+        }
+    )
+  }
+
+  /** Asks first when leaving would lose unsaved work. */
+  function unlessDirty(run: () => void): void {
+    const untouched = isNew && draft && overview && sameDraft(draft, newDraft(overview))
+    if ((dirty && !untouched) || entryDraft)
+      setConfirm({
+        text: entryDraft
+          ? 'These picks are not saved.'
+          : 'Your changes to this bracket are not saved.',
+        action: 'Discard them',
+        run
+      })
+    else run()
+  }
+
+  function openBracket(id: string): void {
+    if (id === (isNew ? NEW_BRACKET : openId)) return
+    unlessDirty(() => {
+      show(id)
+      if (id === NEW_BRACKET && overview) {
+        setDraft(newDraft(overview))
+        setPanel('customise')
+      }
+    })
+  }
+
+  function copyAndChange(): void {
+    if (!summary || !view) return
+    const name = summary.source === 'sleeper' ? 'Our playoffs' : `${view.bracket.name} (copy)`
+    void act(async () => {
+      const copy = await api.playoffs.copy(summary.id, name)
+      show(copy.bracket.id, copy)
+      setPanel('customise')
+    })
+  }
+
+  function resetToSleeper(): void {
+    if (!view || !sleeper) return
+    const old = view.bracket
+    setConfirm({
+      text: `Replace “${old.name}” with a new copy of the Sleeper bracket?${
+        summary?.hasChallenge ? ' Its challenge and picks go too.' : ''
+      }`,
+      action: 'Replace it',
+      run: async () => {
+        await act(async () => {
+          const copy = await api.playoffs.copy(sleeper.id, old.name)
+          if (old.official) await api.playoffs.setOfficial(copy.bracket.id)
+          await api.playoffs.remove(old.id)
+          forget(old.id)
+          show(copy.bracket.id, copy)
+        })
+      }
+    })
+  }
+
+  function saveDraft(): void {
+    if (!draft) return
+    if (isNew) {
+      void act(async () => {
+        const made = await api.playoffs.create({ ...draft, name: draft.name.trim() })
+        show(made.bracket.id, made)
+      })
+      return
+    }
+    if (!view || !base) return
+    const bracket = draftToBracket(view.bracket, draft, builtNow?.bracket ?? null)
+    const run = async (): Promise<void> => {
+      await act(async () => {
+        const saved = await api.playoffs.save(bracket)
+        setLoaded({ key: saved.bracket.id, data: saved, error: null })
+        setDraft(null)
+        setPreview(null)
+      })
+    }
+    if (structuralChange(base, draft) && hasFinalRound(view.resolved))
+      setConfirm({
+        text: 'A round is already final. This changes results, and picks made so far no longer count.',
+        action: 'Change it anyway',
+        run
+      })
+    else void run()
+  }
+
+  function seedBy(rule: SeedRule): void {
+    if (!editing) return
+    setDraft({ ...editing, format: { ...editing.format, seedRule: rule } })
+    if (rule === 'manual') return
+    setError(null)
+    void api.playoffs
+      .seeds(rule)
+      .then((rows) => {
+        setSeedRows((s) => ({ ...s, [rule]: rows }))
+        // Another rule, or another bracket, may have been chosen meanwhile.
+        setDraft((d) => (d?.format.seedRule === rule ? applySeedRule(d, rule, rows) : d))
+      })
+      .catch((err) => {
+        setError(errorMessage(err))
+        setDraft((d) => d && { ...d, format: { ...d.format, seedRule: 'manual' } })
+      })
+  }
+
+  function removeBracket(): void {
+    if (!view) return
+    const { id, name } = view.bracket
+    setConfirm({
+      text: `Delete “${name}”?${summary?.hasChallenge ? ' Its challenge and picks go too.' : ''}`,
+      action: 'Delete it',
+      run: async () => {
+        await act(async () => {
+          await api.playoffs.remove(id)
+          forget(id)
+          show('')
+        })
+      }
+    })
+  }
+
+  const keepChallenge = (data: ChallengeView): void => {
+    if (challengeKey !== null) setChallenge({ key: challengeKey, data, error: null })
+  }
+
+  const dropEntryDraft = (): void => {
+    setEntryDraft(null)
+    setProblems([])
+  }
+
+  function selectEntry(id: string | null): void {
+    unlessDirty(() => {
+      setConfirm(null)
+      dropEntryDraft()
+      setEntryId(id)
+      setSection('main')
+    })
+  }
+
+  function startEntry(next: ChallengeEntry): void {
+    unlessDirty(() => {
+      setConfirm(null)
+      setProblems([])
+      setEntryId(next.id)
+      setEntryDraft(next)
+      setSection('main')
+    })
+  }
+
+  function saveEntry(): void {
+    if (!entryDraft || openId === null) return
+    void act(async () => {
+      const result = await api.playoffs.entrySave(openId, entryDraft)
+      keepChallenge(result.view)
+      setProblems(result.problems)
+      if (result.problems.length === 0) setEntryDraft(null)
+    })
+  }
+
+  function removeEntry(target: ChallengeEntry): void {
+    if (openId === null) return
+    setConfirm({
+      text: `Remove ${target.name} and their picks?`,
+      action: 'Remove',
+      run: async () => {
+        await act(async () => {
+          keepChallenge(await api.playoffs.entryRemove(openId, target.id))
+          dropEntryDraft()
+          setEntryId(null)
+        })
+      }
+    })
+  }
+
+  function endChallenge(): void {
+    if (openId === null) return
+    setConfirm({
+      text: 'End this challenge? Every entry and its picks are deleted.',
+      action: 'End it',
+      run: async () => {
+        await act(async () => {
+          await api.playoffs.challengeRemove(openId)
+          setChallenge(null)
+          dropEntryDraft()
+          setEntryId(null)
+        })
+      }
+    })
+  }
+
+  async function copyCode(
+    kind: SharePayload['kind'],
+    what: string,
+    entryToCopy?: string
+  ): Promise<void> {
+    if (openId === null) return
+    setError(null)
+    setNotice(null)
+    try {
+      const code = await (entryToCopy === undefined
+        ? api.playoffs.exportCode(kind, openId)
+        : api.playoffs.exportCode(kind, openId, entryToCopy))
+      await navigator.clipboard.writeText(code)
+      setNotice(`${what} copied. Paste it in the league chat.`)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  /** The panels step aside and the bracket shrinks to fit, so the picture holds all of it. */
+  async function saveImage(): Promise<void> {
+    setError(null)
+    setNotice(null)
+    flushSync(() => setCapturing(true))
+    const content = contentRef.current
+    try {
+      const area = areaRef.current
+      if (!area || !content) return
+      area.scrollTo?.(0, 0)
+      const scale = Math.min(
+        1,
+        area.clientWidth / Math.max(1, content.scrollWidth),
+        area.clientHeight / Math.max(1, content.scrollHeight)
+      )
+      if (scale > 0 && scale < 1) content.style.zoom = String(scale)
+      await frame()
+      const rect = area.getBoundingClientRect()
+      const path = await api.playoffs.saveImage({
+        x: Math.round(rect.x),
+        y: Math.round(rect.y),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      })
+      if (path !== null) setNotice(`Saved to ${path}`)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      if (content) content.style.zoom = ''
+      setCapturing(false)
+    }
+  }
+
+  // --- drawing ---
+
+  const teams = overview?.teams ?? []
+  const me = teams.find((t) => t.isMe)?.rosterId ?? null
+  const state = overview ? screenState(overview) : null
+  const seed = view && !isNew ? mySeed(view, me) : null
+  const winner = view && !isNew ? champion(view.resolved) : null
+  const hasConsolation = shown ? sectionRounds(shown.bracket, 'consolation').length > 0 : false
+  const section_ = hasConsolation ? section : 'main'
+  const stored = view !== null && !isNew && !dirty
+  const custom = view?.bracket.source === 'custom' && !isNew
+  const kicker = [
+    league,
+    overview?.season,
+    view && !isNew && overview
+      ? currentRoundLabel(view.bracket, overview.nflWeek, overview.seasonComplete)
+      : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const overlay: PicksOverlay | null =
+    panel === 'challenge' && settings && entry && view && !dirty
+      ? {
+          entry,
+          mode: settings.mode,
+          open,
+          problems,
+          onPick: (id, team) => {
+            setProblems([])
+            setEntryDraft({
+              ...entry,
+              picks: applyPick(view.bracket, view.resolved, settings.mode, entry.picks, id, team)
+            })
+          },
+          onToggle: (round, team, advance) => {
+            setProblems([])
+            setEntryDraft({
+              ...entry,
+              roundPicks: {
+                ...entry.roundPicks,
+                [round]: toggleRoundPick(entry.roundPicks[round] ?? [], team, advance)
+              }
+            })
+          }
+        }
+      : null
+
+  const chips = shown && (custom || isNew) ? shown.changes : []
+  const empty: Record<string, { title: string; text: string }> = {
+    noLeague: {
+      title: 'No league yet',
+      text: 'Import your Sleeper league from Setup to see its playoffs.'
+    },
+    noPlayoffs: {
+      title: 'No playoff settings',
+      text: 'This league has no playoffs set up on Sleeper. You can still build your own bracket; it is scored from the points Sleeper reports.'
+    },
+    notPublished: {
+      title: 'No bracket yet',
+      text: 'Sleeper has not published this league’s bracket. You can build your own in the meantime.'
+    }
+  }
+
+  return (
+    <>
+      <Masthead
+        kicker={kicker || 'Playoffs'}
+        title="The Playoffs"
+        below={
+          overview &&
+          state !== 'noLeague' &&
+          (known.length > 0 || isNew) && (
+            <div className="max-w-full overflow-x-auto">
+              <ModeTabs
+                tabs={bracketTabs(known, !readOnly)}
+                value={isNew ? NEW_BRACKET : (openId ?? '')}
+                onChange={openBracket}
+              />
+            </div>
+          )
+        }
+        right={
+          winner !== null ? (
+            <div className="flex flex-col items-end gap-2">
+              <span className="font-cond text-[13px] leading-none font-bold tracking-[0.14em] text-fg-3 uppercase">
+                Champion
+              </span>
+              <span className="max-w-[320px] truncate font-cond text-[40px] leading-[0.9] font-extrabold uppercase">
+                {teamName(teams, winner)}
+              </span>
+            </div>
+          ) : (
+            seed !== null && (
+              <div className="flex shrink-0 items-center gap-2.5">
+                <ScoreLabel top="Your seed" bottom={`of ${view?.bracket.entrants.length}`} />
+                <div className="ed-numeral">{seed}</div>
+              </div>
+            )
+          )
+        }
+      />
+
+      {confirm && (
+        <ConfirmStrip
+          confirm={confirm}
+          busy={busy}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            const { run } = confirm
+            setConfirm(null)
+            void run()
+          }}
+        />
+      )}
+
+      {state === 'ready' || isNew ? (
+        <div className="flex shrink-0 flex-col border-b border-line px-8">
+          <div className="flex min-h-[46px] items-center gap-2.5">
+            {hasConsolation && (
+              <div role="tablist" aria-label="Section" className="mr-2 flex gap-4">
+                {(['main', 'consolation'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    role="tab"
+                    aria-selected={section_ === s}
+                    onClick={() => setSection(s)}
+                    className={cn(
+                      'ed-label cursor-pointer border-b-2 py-1.5',
+                      section_ === s
+                        ? 'border-brand text-fg'
+                        : 'border-transparent text-fg-3 hover:text-fg'
+                    )}
+                  >
+                    {s === 'main' ? 'Championship' : 'Consolation'}
+                  </button>
+                ))}
+              </div>
+            )}
+            {shown?.projected && !isNew && (
+              <ToneChip
+                tone="warn"
+                title="Sleeper has not published its bracket yet; this one follows the current standings"
+                className="text-[12px] tracking-[0.1em]"
+              >
+                PROJECTED
+              </ToneChip>
+            )}
+            {(dirty || isNew) && (
+              <span className="flex items-center gap-1.5 font-cond text-[13px] leading-none font-bold tracking-[0.12em] text-brand-fg uppercase">
+                <span className="size-[7px] rounded-full bg-brand" />
+                {isNew ? 'Not saved yet' : 'Unsaved changes'}
+              </span>
+            )}
+            {error ? (
+              <span role="alert" title={error} className="min-w-0 truncate text-bad">
+                {error}
+              </span>
+            ) : (
+              notice && (
+                <span role="status" title={notice} className="min-w-0 truncate text-fg-2">
+                  {notice}
+                </span>
+              )
+            )}
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <Pill
+                pressed={oddsOn}
+                disabled={!stored}
+                title="Each team's chance to advance and win"
+                onClick={() => setOddsOn((v) => !v)}
+              >
+                Odds
+              </Pill>
+              <Pill
+                disabled={!stored}
+                title="A code of this bracket and its challenge, for the league chat"
+                onClick={() => void copyCode('bracket', 'Bracket code')}
+              >
+                Copy code
+              </Pill>
+              <Pill
+                disabled={readOnly}
+                onClick={() =>
+                  unlessDirty(() => {
+                    setConfirm(null)
+                    setImporting(true)
+                  })
+                }
+              >
+                Import code
+              </Pill>
+              <Pill disabled={!shown || capturing} onClick={() => void saveImage()}>
+                Save image
+              </Pill>
+            </div>
+          </div>
+          {((custom && sleeper && !readOnly) || chips.length > 0 || shown?.week18Warning) && (
+            <div className="flex flex-wrap items-center gap-1.5 pb-2.5">
+              {chips.length > 0 && (
+                <span className="text-[12px] text-fg-3">Changed from Sleeper:</span>
+              )}
+              {chips.map((c) => (
+                <ToneChip key={c} tone="neutral" className="text-[12.5px] tracking-[0.04em]">
+                  {c}
+                </ToneChip>
+              ))}
+              {shown?.week18Warning && (
+                <span className="text-[12px] font-medium text-warn">{shown.week18Warning}</span>
+              )}
+              {custom && sleeper && !readOnly && (
+                <Pill tone="quiet" disabled={busy} onClick={resetToSleeper}>
+                  Reset to Sleeper
+                </Pill>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        error && <div className="shrink-0 px-8 py-2.5 text-bad">{error}</div>
+      )}
+
+      {!overview && !error && <div className="ed-loading flex-1">Drawing the bracket…</div>}
+      {!overview && error && <div className="flex-1" />}
+      {state && state !== 'ready' && !isNew && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
+          <span className="font-cond text-[30px] leading-none font-extrabold uppercase">
+            {empty[state].title}
+          </span>
+          <p className="max-w-[440px] text-[14px] leading-[1.4] text-fg-2">{empty[state].text}</p>
+          {state !== 'noLeague' && !readOnly && (
+            <div className="flex gap-2 pt-1">
+              <Pill tone="brand" onClick={() => openBracket(NEW_BRACKET)}>
+                New bracket
+              </Pill>
+              <Pill onClick={() => setImporting(true)}>Import code</Pill>
+            </div>
+          )}
+        </div>
+      )}
+
+      {overview && (state === 'ready' || isNew) && (
+        <div className="flex min-h-0 flex-1 pl-8">
+          {oddsOn && stored && (
+            <OddsList
+              odds={odds?.key === oddsKey ? odds.data : null}
+              error={odds?.key === oddsKey && odds.error !== null}
+              bracket={view.bracket}
+              teams={teams}
+            />
+          )}
+          <div
+            ref={areaRef}
+            data-testid="bracket-area"
+            className={cn(
+              'min-w-0 flex-1 overflow-auto bg-paper pr-7 pb-6',
+              oddsOn && stored && 'pl-5'
+            )}
+          >
+            <div ref={contentRef} className="w-max min-w-full">
+              {capturing && (
+                <div className="ed-kicker pt-4">
+                  {[league, overview.season, view?.bracket.name].filter(Boolean).join(' · ')}
+                </div>
+              )}
+              {viewError && <div className="py-16 text-center text-bad">{viewError}</div>}
+              {!shown && !viewError && !(isNew && built?.error) && (
+                <div className="ed-loading">Drawing the bracket…</div>
+              )}
+              {!shown && isNew && built?.error && (
+                <div className="py-16 text-center text-fg-3">
+                  These settings do not make a bracket yet.
+                </div>
+              )}
+              {shown && (
+                <BracketBoard
+                  view={shown}
+                  teams={teams}
+                  section={section_}
+                  selectedMatch={panel === 'match' ? matchId : null}
+                  onSelectMatch={(id) => {
+                    setMatchId(id)
+                    setPanel('match')
+                  }}
+                  picks={overlay}
+                />
+              )}
+            </div>
+          </div>
+          <aside
+            className={cn(
+              'w-[420px] shrink-0 overflow-auto border-l border-line pr-8 pb-6 pl-7',
+              capturing && 'hidden'
+            )}
+          >
+            <div
+              role="tablist"
+              aria-label="Panel"
+              className="sticky top-0 z-[3] flex h-[38px] items-end gap-5 border-b-2 border-ink bg-paper"
+            >
+              {PANELS.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={panel === p.key}
+                  onClick={() => setPanel(p.key)}
+                  className={cn(
+                    'ed-label cursor-pointer border-b-[3px] pb-[7px] font-extrabold',
+                    panel === p.key
+                      ? 'border-brand text-fg'
+                      : 'border-transparent text-fg-3 hover:text-fg'
+                  )}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            {panel === 'match' &&
+              (shown ? (
+                <MatchPanel
+                  view={shown}
+                  matchId={matchId}
+                  teams={teams}
+                  saved={stored}
+                  dataVersion={dataVersion + changes}
+                  onOpenLineup={onOpenLineup}
+                />
+              ) : null)}
+            {panel === 'customise' &&
+              (readOnly ? (
+                <p className="pt-5 text-fg-3">The season is over: its brackets are read only.</p>
+              ) : editing ? (
+                <CustomisePanel
+                  draft={editing}
+                  onDraft={setDraft}
+                  teams={teams}
+                  order={seedRows[editing.format.seedRule] ?? overview.standings}
+                  onSeedRule={seedBy}
+                  base={isNew ? null : view}
+                  dirty={dirty}
+                  error={reshaped && built?.key === toPreview ? (built?.error ?? null) : null}
+                  note={
+                    view && draft && !isNew
+                      ? draftNote(view, draft, builtNow, summary?.hasChallenge ?? false)
+                      : null
+                  }
+                  busy={busy}
+                  canSave={canSave}
+                  onSave={saveDraft}
+                  onDiscard={() => {
+                    setDraft(null)
+                    setPreview(null)
+                    if (isNew) show('')
+                  }}
+                  onOverride={(id, team, note) => {
+                    if (openId === null) return
+                    void act(async () => {
+                      const next = await api.playoffs.setOverride(openId, id, team, note)
+                      setLoaded({ key: openId, data: next, error: null })
+                    })
+                  }}
+                  onOfficial={(on) => void act(() => api.playoffs.setOfficial(on ? openId : null))}
+                  onRemove={removeBracket}
+                />
+              ) : (
+                view && (
+                  <div className="flex flex-col items-start gap-3 pt-5">
+                    <p className="text-[13.5px] leading-[1.45] text-fg-2">
+                      This is the bracket as Sleeper has it, read again on every sync. To change the
+                      field, the format or the scoring, work on a copy.
+                    </p>
+                    <Pill tone="brand" disabled={busy} onClick={copyAndChange}>
+                      Copy and change
+                    </Pill>
+                  </div>
+                )
+              ))}
+            {panel === 'challenge' &&
+              (!stored ? (
+                <p className="pt-5 text-fg-3">Save the bracket first to run a challenge on it.</p>
+              ) : contest ? (
+                <ChallengePanel
+                  key={openId}
+                  bracketView={view}
+                  challenge={contest}
+                  entry={entry}
+                  dirty={entryDraft !== null}
+                  problems={problems}
+                  open={open}
+                  guessOpen={
+                    settings !== null &&
+                    tiebreakOpen(view.bracket, settings.mode, contest.lockedRounds)
+                  }
+                  busy={busy}
+                  readOnly={readOnly}
+                  onSettings={(s) =>
+                    act(async () => keepChallenge(await api.playoffs.challengeSave(s)))
+                  }
+                  onRemoveChallenge={endChallenge}
+                  onSelect={selectEntry}
+                  onAdd={(name) =>
+                    startEntry(newEntry(view.bracket, name, globalThis.crypto.randomUUID()))
+                  }
+                  onRenew={(e) => startEntry(renewEntry(view.bracket, e))}
+                  onGuess={(tiebreakGuess) => {
+                    if (entry) setEntryDraft({ ...entry, tiebreakGuess })
+                  }}
+                  onSaveEntry={saveEntry}
+                  onDiscardEntry={dropEntryDraft}
+                  onRemoveEntry={removeEntry}
+                  onCopyEntry={(e) => void copyCode('picks', `${e.name}’s pick code`, e.id)}
+                  onCopyStandings={() => void copyCode('standings', 'Standings code')}
+                />
+              ) : contestError ? (
+                <p className="pt-5 text-bad">{contestError}</p>
+              ) : (
+                <p className="ed-loading">Opening the challenge…</p>
+              ))}
+          </aside>
+        </div>
+      )}
+
+      <EditionFooter
+        legend={[
+          { swatch: <Swatch className="bg-brand" />, label: 'Your path' },
+          { swatch: <span className="text-[9px] text-good">◀</span>, label: 'Winner' },
+          { swatch: <span className="font-cond italic">123</span>, label: 'Projected' }
+        ]}
+      >
+        <span className="truncate">
+          {readOnly
+            ? 'The season is over: its brackets are read only.'
+            : 'Scores come from Sleeper’s weekly points. Custom brackets are this app’s own: Sleeper shows its own matchups.'}
+        </span>
+      </EditionFooter>
+
+      <ImportPanel
+        open={importing}
+        onClose={() => setImporting(false)}
+        onImported={(kind, id) => {
+          setImporting(false)
+          show(id)
+          setPanel(kind === 'bracket' ? 'match' : 'challenge')
+          setNotice(
+            kind === 'bracket'
+              ? 'Bracket imported.'
+              : kind === 'picks'
+                ? 'Picks imported.'
+                : 'Standings imported.'
+          )
+          setChanges((c) => c + 1)
+        }}
+      />
+    </>
+  )
+}

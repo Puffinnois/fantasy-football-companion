@@ -7,10 +7,12 @@ import { errorMessage, relativeTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { SyncStatus, UpdateState } from '@shared/types'
 
-export type Screen = 'setup' | 'league' | 'rules' | 'players' | 'lineup' | 'trade' | 'waivers'
+export type Screen =
+  'setup' | 'league' | 'playoffs' | 'rules' | 'players' | 'lineup' | 'trade' | 'waivers'
 
 const ITEMS: { id: Screen; label: string }[] = [
   { id: 'league', label: 'League' },
+  { id: 'playoffs', label: 'Playoffs' },
   { id: 'players', label: 'Players' },
   { id: 'lineup', label: 'Lineup' },
   { id: 'trade', label: 'Trade' },
@@ -119,7 +121,7 @@ function SyncButton({
   )
 }
 
-/** Fantasy nav (README "Fantasy nav"): mark, seven screens, sync line, update, Stats ↗ and theme. */
+/** Fantasy nav (README "Fantasy nav"): mark, eight screens, sync line, update, Stats ↗ and theme. */
 export function TopNav({
   current,
   onNavigate,
