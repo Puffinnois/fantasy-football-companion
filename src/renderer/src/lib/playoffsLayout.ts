@@ -23,8 +23,8 @@ export interface ByeBox {
   /** Null while a points round still decides who it is. */
   rosterId: number | null
   slot: Slot
-  /** The match the team goes straight to. */
-  to: string
+  /** The match the team goes straight to; null when that is a points round, or not known yet. */
+  to: string | null
 }
 
 export interface LayoutColumn {
@@ -75,9 +75,12 @@ export function bracketLayout(
   const matches = bracket.matches.filter((m) => m.section === section)
   const byId = new Map(matches.map((m) => [m.id, m]))
   const resolvedById = new Map(resolved.matches.map((m) => [m.id, m]))
-  const byeTeams = new Set(
-    resolved.byes.filter((b) => b.section === section).map((b) => `${b.round}:${b.rosterId}`)
-  )
+  /** The engine's byes of this section, by round; each is taken out once it has its place. */
+  const waiting = new Map<number, number[]>()
+  for (const b of resolved.byes)
+    if (b.section === section) waiting.set(b.round, [...(waiting.get(b.round) ?? []), b.rosterId])
+  const decided = new Set(waiting.keys())
+  const teamOfSeed = new Map(bracket.entrants.map((e) => [e.seed, e.rosterId]))
   const fed = new Set(
     matches.flatMap((m) => [m.a, m.b].flatMap((s) => ('winnerOf' in s ? [s.winnerOf] : [])))
   )
@@ -88,10 +91,23 @@ export function bracketLayout(
     if ('winnerOf' in slot || ('loserOf' in slot && byId.has(slot.loserOf))) return null
     const before = match.round - 1
     if (kindOf.get(before) !== 'h2h') return null
-    const rosterId = resolvedById.get(match.id)?.[side].rosterId ?? null
-    if (rosterId !== null && !('seed' in slot) && !byeTeams.has(`${before}:${rosterId}`))
-      return null
-    return { key: `bye:${match.id}:${side}`, top: 0, rosterId, slot, to: match.id }
+    const rosterId =
+      'seed' in slot
+        ? (teamOfSeed.get(slot.seed) ?? null)
+        : 'rosterId' in slot
+          ? slot.rosterId
+          : (resolvedById.get(match.id)?.[side].rosterId ?? null)
+    const box = { key: `bye:${match.id}:${side}`, top: 0, rosterId, slot, to: match.id }
+    // Until an earlier result says who plays, the engine lists no byes: keep their places. A team
+    // named outright is no bye by itself: Sleeper names one it moved or re-seeded.
+    if (!decided.has(before)) return 'rosterId' in slot ? null : box
+    const left = waiting.get(before) ?? []
+    if (rosterId === null || !left.includes(rosterId)) return null
+    waiting.set(
+      before,
+      left.filter((id) => id !== rosterId)
+    )
+    return box
   }
 
   const tree = (root: BracketMatch): Box[] => {
@@ -137,8 +153,18 @@ export function bracketLayout(
     .sort((a, b) => (a.place ?? 99) - (b.place ?? 99) || b.round - a.round)
   const boxes: Box[] = []
   const bottoms = new Map<number, number>()
-  for (const root of roots) {
-    const local = tree(root)
+  const trees = roots.map(tree)
+  // Byes no match accounts for: they lead into a points round. Top seeds, so on top.
+  for (const [round, rosterIds] of waiting) {
+    for (const rosterId of rosterIds) {
+      const key = `bye:${section}:${round}:${rosterId}`
+      const top = bottoms.get(round) ?? 0
+      const bye = { key, top, rosterId, slot: { rosterId }, to: null }
+      boxes.push({ key, round, top, height: BYE_H, bye })
+      bottoms.set(round, top + BYE_H + ROW_GAP)
+    }
+  }
+  for (const local of trees) {
     const down = Math.max(0, ...local.map((b) => (bottoms.get(b.round) ?? 0) - b.top))
     for (const b of local) {
       boxes.push({ ...b, top: b.top + down })
@@ -182,7 +208,7 @@ export function bracketLayout(
   // Re-seeded rounds are paired afresh: a line would promise an opponent that may not come.
   if (!bracket.format.reseed) {
     for (const b of boxes) {
-      const to = b.bye ? boxByKey.get(b.bye.to) : undefined
+      const to = b.bye?.to ? boxByKey.get(b.bye.to) : undefined
       if (to) connect(b, to)
       if (!b.match) continue
       for (const s of [b.match.a, b.match.b]) {
