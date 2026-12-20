@@ -44,6 +44,32 @@ const api: Api = {
     adds: (season) => ipcRenderer.invoke(IPC.waiverAdds, season),
     stream: (season, week) => ipcRenderer.invoke(IPC.waiverStream, season, week)
   },
+  playoffs: {
+    overview: () => ipcRenderer.invoke(IPC.playoffsOverview),
+    bracket: (bracketId) => ipcRenderer.invoke(IPC.playoffsBracket, bracketId),
+    matchDetail: (bracketId, matchId) =>
+      ipcRenderer.invoke(IPC.playoffsMatchDetail, bracketId, matchId),
+    seeds: (rule) => ipcRenderer.invoke(IPC.playoffsSeeds, rule),
+    preview: (input) => ipcRenderer.invoke(IPC.playoffsPreview, input),
+    create: (input) => ipcRenderer.invoke(IPC.playoffsCreate, input),
+    copy: (bracketId, name) => ipcRenderer.invoke(IPC.playoffsCopy, bracketId, name),
+    save: (bracket) => ipcRenderer.invoke(IPC.playoffsSave, bracket),
+    remove: (bracketId) => ipcRenderer.invoke(IPC.playoffsRemove, bracketId),
+    setOfficial: (bracketId) => ipcRenderer.invoke(IPC.playoffsSetOfficial, bracketId),
+    setOverride: (bracketId, matchId, winner, note) =>
+      ipcRenderer.invoke(IPC.playoffsSetOverride, bracketId, matchId, winner, note),
+    odds: (bracketId) => ipcRenderer.invoke(IPC.playoffsOdds, bracketId),
+    challenge: (bracketId) => ipcRenderer.invoke(IPC.playoffsChallenge, bracketId),
+    challengeSave: (settings) => ipcRenderer.invoke(IPC.playoffsChallengeSave, settings),
+    challengeRemove: (bracketId) => ipcRenderer.invoke(IPC.playoffsChallengeRemove, bracketId),
+    entrySave: (bracketId, entry) => ipcRenderer.invoke(IPC.playoffsEntrySave, bracketId, entry),
+    entryRemove: (bracketId, entryId) =>
+      ipcRenderer.invoke(IPC.playoffsEntryRemove, bracketId, entryId),
+    exportCode: (kind, bracketId, entryId) =>
+      ipcRenderer.invoke(IPC.playoffsExportCode, kind, bracketId, entryId),
+    importCode: (code, acceptLate) => ipcRenderer.invoke(IPC.playoffsImportCode, code, acceptLate),
+    saveImage: (rect) => ipcRenderer.invoke(IPC.playoffsSaveImage, rect)
+  },
   watchlist: {
     toggle: (playerId) => ipcRenderer.invoke(IPC.watchlistToggle, playerId)
   },

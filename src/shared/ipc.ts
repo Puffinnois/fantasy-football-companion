@@ -26,6 +26,7 @@ import type {
   UpdateState,
   WaiverAdds
 } from './types'
+import type { PlayoffsApi } from './playoffsApi'
 import type { Rules } from './rules'
 import type {
   GameForecast,
@@ -113,6 +114,8 @@ export interface Api {
     /** One-week streamers for `week` with their releases (slice 6c spec §4); runs in the engine worker. */
     stream(season: number, week: number): Promise<StreamRow[]>
   }
+  /** Playoffs spec §9: brackets, custom formats and the bracket challenge. */
+  playoffs: PlayoffsApi
   watchlist: {
     /** Returns the new state. */
     toggle(playerId: string): Promise<boolean>
@@ -260,6 +263,26 @@ export const IPC = {
   waiverAdds: 'waiver:adds',
   waiverStream: 'waiver:stream',
   watchlistToggle: 'watchlist:toggle',
+  playoffsOverview: 'playoffs:o',
+  playoffsBracket: 'playoffs:b',
+  playoffsMatchDetail: 'playoffs:m',
+  playoffsSeeds: 'playoffs:s',
+  playoffsPreview: 'playoffs:p',
+  playoffsCreate: 'playoffs:c',
+  playoffsCopy: 'playoffs:c',
+  playoffsSave: 'playoffs:s',
+  playoffsRemove: 'playoffs:r',
+  playoffsSetOfficial: 'playoffs:s',
+  playoffsSetOverride: 'playoffs:s',
+  playoffsOdds: 'playoffs:o',
+  playoffsChallenge: 'playoffs:c',
+  playoffsChallengeSave: 'playoffs:c',
+  playoffsChallengeRemove: 'playoffs:c',
+  playoffsEntrySave: 'playoffs:e',
+  playoffsEntryRemove: 'playoffs:e',
+  playoffsExportCode: 'playoffs:e',
+  playoffsImportCode: 'playoffs:i',
+  playoffsSaveImage: 'playoffs:s',
   rulesGet: 'rules:get',
   rulesUpdate: 'rules:update',
   rulesReimport: 'rules:reimport',
