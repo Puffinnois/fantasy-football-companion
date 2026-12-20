@@ -31,17 +31,6 @@ vi.mock('@main/playoffs/odds', () => ({
   simulateOdds: () => [{ rosterId: 1, advance: [1, 1], title: 1 }]
 }))
 
-// Several playoffs channels share a name in src/shared/ipc.ts, which Electron refuses. Until that is
-// fixed there, the tests give each its own: they cover the handlers, not the channel names.
-vi.mock('@shared/ipc', async (importActual) => {
-  const actual = await importActual<typeof import('@shared/ipc')>()
-  const channels = Object.entries(actual.IPC).map(([key, channel]) => [
-    key,
-    key.startsWith('playoffs') ? `test:${key}` : channel
-  ])
-  return { ...actual, IPC: Object.fromEntries(channels) }
-})
-
 /** Every method of the contract, so that a new one without a handler fails to compile or here. */
 const METHODS: Record<keyof PlayoffsApi, string> = {
   overview: IPC.playoffsOverview,
