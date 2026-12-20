@@ -6,6 +6,7 @@ import {
   decisionNote,
   lineupRows,
   lineupRuleLine,
+  lineupWeek,
   one,
   placeLabel,
   sideNumber,
@@ -104,6 +105,7 @@ export function MatchPanel({
   teams,
   saved,
   dataVersion,
+  nflWeek,
   onOpenLineup
 }: {
   view: BracketView
@@ -112,7 +114,8 @@ export function MatchPanel({
   /** False while an unsaved draft is drawn: main knows no lineups for its matches. */
   saved: boolean
   dataVersion: number
-  onOpenLineup?: () => void
+  nflWeek: number
+  onOpenLineup?: (week: number) => void
 }): React.JSX.Element {
   const match = view.resolved.matches.find((m) => m.id === matchId) ?? null
   const ready = match !== null && (match.a.rosterId !== null || match.b.rosterId !== null)
@@ -143,6 +146,7 @@ export function MatchPanel({
 
   const detail = loaded?.key === key ? loaded.detail : null
   const error = failed?.key === key ? failed.message : null
+  const week = lineupWeek(match.weeks, nflWeek)
   const note = decisionNote(match)
   const projected = [match.a, match.b].some((s) => sideNumber(s, match.state).projection)
   const head = (side: ResolvedSide, right?: boolean): React.JSX.Element => (
@@ -190,8 +194,8 @@ export function MatchPanel({
             ` The higher seed starts with ${view.bracket.format.seedBonus} points.`}
         </p>
         {onOpenLineup && (
-          <Pill onClick={onOpenLineup} className="self-start">
-            Open the Lineup screen
+          <Pill onClick={() => onOpenLineup(week)} className="self-start">
+            Open Lineup on week {week}
           </Pill>
         )}
       </div>

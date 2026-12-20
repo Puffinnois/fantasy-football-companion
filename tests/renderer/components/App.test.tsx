@@ -147,13 +147,17 @@ vi.mock('@/screens/LeagueScreen', async () => {
 })
 vi.mock('@/screens/TradeScreen', () => ({ TradeScreen: () => <div>Trade screen</div> }))
 vi.mock('@/screens/PlayoffsScreen', () => ({
-  PlayoffsScreen: ({ onOpenLineup }: { onOpenLineup: () => void }) => (
-    <button type="button" onClick={onOpenLineup}>
+  PlayoffsScreen: ({ onOpenLineup }: { onOpenLineup: (week: number) => void }) => (
+    <button type="button" onClick={() => onOpenLineup(16)}>
       Playoffs to Lineup
     </button>
   )
 }))
-vi.mock('@/screens/LineupScreen', () => ({ LineupScreen: () => <div>Lineup screen</div> }))
+vi.mock('@/screens/LineupScreen', () => ({
+  LineupScreen: ({ initialWeek }: { initialWeek: number | null }) => (
+    <div>Lineup on {initialWeek ?? 'the current week'}</div>
+  )
+}))
 vi.mock('@/screens/PlayersScreen', () => ({
   PlayersScreen: ({
     focus,
@@ -190,6 +194,9 @@ vi.mock('@/components/dev/DevTools', () => {
         </button>
         <button type="button" onClick={() => onGo(where('fantasy', 'playoffs', {}))}>
           Go to Playoffs
+        </button>
+        <button type="button" onClick={() => onGo(where('fantasy', 'lineup', {}))}>
+          Go to Lineup
         </button>
         <button
           type="button"
@@ -233,13 +240,17 @@ describe('App: two products (stats-analysis spec §9.1)', () => {
     expect(screen.getByRole('button', { name: 'Fantasy nav on setup' })).toBeTruthy()
   })
 
-  it('opens Playoffs, which links to the Lineup screen', async () => {
+  it('opens Playoffs, which links to the Lineup screen on the match’s week', async () => {
     vi.mocked(api.league.get).mockResolvedValue(LEAGUE)
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Go to Playoffs' }))
     expect(screen.getByRole('button', { name: 'Fantasy nav on playoffs' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Playoffs to Lineup' }))
-    expect(screen.getByText('Lineup screen')).toBeTruthy()
+    expect(screen.getByText('Lineup on 16')).toBeTruthy()
+    // Any other way there is not about that match.
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Playoffs' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Lineup' }))
+    expect(screen.getByText('Lineup on the current week')).toBeTruthy()
   })
 
   it('opens on Fantasy with a league, and Stats ↗ switches product', async () => {
