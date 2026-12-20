@@ -573,6 +573,8 @@ export type PickCodeResult =
 export interface PickCodeContext {
   bracket: Bracket
   settings: ChallengeSettings
+  /** When the code is imported, by the importing side's clock (ISO 8601); decides what is locked. */
+  importedAt: string
   resolved?: ResolvedBracket
   /** This member's entry as stored, when there is one. */
   existing?: ChallengeEntry | null
@@ -581,12 +583,20 @@ export interface PickCodeContext {
 
 /**
  * Turns an imported pick code into the entry to store (spec §6). A round is late when the code
- * brings picks for it that the stored entry does not already have and it was locked by the code's
- * `createdAt`; that refuses the code, or marks the entry `lateAccepted` under the override. Stored
- * picks for locked rounds are kept when the code leaves them out.
+ * brings picks for it that the stored entry does not already have and it is locked at `importedAt`;
+ * the code's own `createdAt` is the sender's word and decides nothing. A late round refuses the
+ * code, or marks the entry `lateAccepted` under the override. Stored picks for locked rounds are
+ * kept when the code leaves them out.
  */
 export function acceptPickCode(payload: PicksPayload, context: PickCodeContext): PickCodeResult {
-  const { bracket, settings, resolved, existing, commissionerOverride = false } = context
+  const {
+    bracket,
+    settings,
+    importedAt,
+    resolved,
+    existing,
+    commissionerOverride = false
+  } = context
   const refuse = (reason: PickCodeRefusal, problems: EntryProblem[] = []): PickCodeResult => ({
     ok: false,
     reason,
@@ -601,7 +611,7 @@ export function acceptPickCode(payload: PicksPayload, context: PickCodeContext):
   // Stored picks made on another revision name other matches: nothing of them carries over.
   const stored = existing?.bracketRevision === bracket.revision ? existing : null
   const sent = payload.entry
-  const late = lockedChanges(bracket, settings, sent, payload.createdAt, stored)
+  const late = lockedChanges(bracket, settings, sent, importedAt, stored)
   const wrong = validateEntry(bracket, settings, sent, { resolved })
   if (wrong.length > 0) return refuse('invalid', wrong)
   if (late.length > 0 && !commissionerOverride) return refuse('locked', late)
@@ -609,7 +619,7 @@ export function acceptPickCode(payload: PicksPayload, context: PickCodeContext):
   const entry: ChallengeEntry = {
     ...sent,
     id: existing?.id ?? sent.id,
-    ...(stored ? keepLocked(bracket, settings, sent, stored, payload.createdAt, late) : {}),
+    ...(stored ? keepLocked(bracket, settings, sent, stored, importedAt, late) : {}),
     lockedRounds: { ...sent.lockedRounds, ...stored?.lockedRounds },
     // What a code says about itself is not trusted.
     origin: 'code',

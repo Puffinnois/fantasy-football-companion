@@ -620,10 +620,11 @@ describe('accepting a pick code', () => {
   const ctx = (o: Partial<PickCodeContext> = {}): PickCodeContext => ({
     bracket: six(),
     settings: rules(),
+    importedAt: BEFORE,
     ...o
   })
 
-  it('stores a code made in time', () => {
+  it('stores a code imported in time', () => {
     const result = acceptPickCode(code(CHALK, {}, { tiebreakGuess: 200 }), ctx())
     expect(result).toEqual({
       ok: true,
@@ -646,9 +647,9 @@ describe('accepting a pick code', () => {
   })
 
   it('refuses picks that do not fit, override or not', () => {
-    const bad = code({ q1: 40 }, { createdAt: IN_ROUND_1 })
+    const bad = code({ q1: 40 })
     for (const commissionerOverride of [false, true])
-      expect(acceptPickCode(bad, ctx({ commissionerOverride }))).toEqual({
+      expect(acceptPickCode(bad, ctx({ importedAt: IN_ROUND_1, commissionerOverride }))).toEqual({
         ok: false,
         reason: 'invalid',
         problems: [{ code: 'notInMatch', matchId: 'q1', round: 1 }]
@@ -658,17 +659,31 @@ describe('accepting a pick code', () => {
   })
 
   it('refuses a late code unless the commissioner overrides, and marks it', () => {
-    const late = code(CHALK, { createdAt: IN_ROUND_1 })
-    const refused = acceptPickCode(late, ctx())
+    const late = code(CHALK)
+    const importedAt = IN_ROUND_1
+    const refused = acceptPickCode(late, ctx({ importedAt }))
     expect(refused).toMatchObject({ ok: false, reason: 'locked' })
     expect(!refused.ok && refused.problems).toHaveLength(5)
-    expect(acceptPickCode(late, ctx({ commissionerOverride: true }))).toMatchObject({
+    expect(acceptPickCode(late, ctx({ importedAt, commissionerOverride: true }))).toMatchObject({
       ok: true,
       entry: { picks: CHALK, lateAccepted: true }
     })
   })
 
-  it('does not mark a code made in time under the override', () => {
+  it('judges lateness by the import time, whatever the code says', () => {
+    const early = code(CHALK, { createdAt: BEFORE })
+    expect(acceptPickCode(early, ctx({ importedAt: LOCKS[0].at }))).toMatchObject({
+      ok: false,
+      reason: 'locked'
+    })
+    const postdated = code(CHALK, { createdAt: IN_ROUND_2 })
+    expect(acceptPickCode(postdated, ctx({ importedAt: BEFORE }))).toMatchObject({
+      ok: true,
+      entry: { lateAccepted: false }
+    })
+  })
+
+  it('does not mark a code imported in time under the override', () => {
     expect(acceptPickCode(code(CHALK), ctx({ commissionerOverride: true }))).toMatchObject({
       entry: { lateAccepted: false }
     })
@@ -683,12 +698,12 @@ describe('accepting a pick code', () => {
 
   describe('round by round', () => {
     const open = (o: Partial<PickCodeContext> = {}): PickCodeContext =>
-      ctx({ settings: byRound(), resolved: afterOne(), ...o })
+      ctx({ settings: byRound(), importedAt: IN_ROUND_1, resolved: afterOne(), ...o })
     const existing = entry({ q1: 30, q2: 40 })
 
     it('takes the next round from a member whose first round is stored', () => {
-      const whole = code({ q1: 30, q2: 40, s1: 10, s2: 60 }, { createdAt: IN_ROUND_1 })
-      const only = code({ s1: 10, s2: 60 }, { createdAt: IN_ROUND_1 })
+      const whole = code({ q1: 30, q2: 40, s1: 10, s2: 60 })
+      const only = code({ s1: 10, s2: 60 })
       for (const c of [whole, only])
         expect(acceptPickCode(c, open({ existing }))).toMatchObject({
           ok: true,
@@ -697,7 +712,7 @@ describe('accepting a pick code', () => {
     })
 
     it('refuses first-round picks changed or first sent after the lock', () => {
-      const changed = code({ q1: 60, q2: 40, s1: 10 }, { createdAt: IN_ROUND_1 })
+      const changed = code({ q1: 60, q2: 40, s1: 10 })
       expect(acceptPickCode(changed, open({ existing }))).toEqual({
         ok: false,
         reason: 'locked',
@@ -711,7 +726,7 @@ describe('accepting a pick code', () => {
 
     it('keeps the late mark on a later code', () => {
       const marked = { ...existing, lateAccepted: true }
-      const next = code({ s1: 10 }, { createdAt: IN_ROUND_1 })
+      const next = code({ s1: 10 })
       expect(acceptPickCode(next, open({ existing: marked }))).toMatchObject({
         entry: { lateAccepted: true }
       })
@@ -719,22 +734,25 @@ describe('accepting a pick code', () => {
 
     it('replaces picks of an open round, dropped ones included', () => {
       const stored = entry({ q1: 30, s1: 10, s2: 20 })
-      const next = code({ s1: 40 }, { createdAt: IN_ROUND_1 })
+      const next = code({ s1: 40 })
       const result = acceptPickCode(next, open({ existing: stored }))
       expect(result.ok && result.entry.picks).toEqual({ q1: 30, s1: 40 })
     })
 
     it('carries nothing over from picks made on another revision', () => {
       const old = entry({ q1: 30 }, { bracketRevision: 1 })
-      const next = code({ s1: 10 }, { createdAt: IN_ROUND_1 })
+      const next = code({ s1: 10 })
       const result = acceptPickCode(next, open({ existing: old }))
       expect(result.ok && result.entry.picks).toEqual({ s1: 10 })
     })
   })
 
   it('replaces a full bracket whole when it is accepted late', () => {
-    const late = code({ q1: 60, s2: 60 }, { createdAt: IN_ROUND_1 })
-    const result = acceptPickCode(late, ctx({ existing: entry(CHALK), commissionerOverride: true }))
+    const late = code({ q1: 60, s2: 60 })
+    const result = acceptPickCode(
+      late,
+      ctx({ importedAt: IN_ROUND_1, existing: entry(CHALK), commissionerOverride: true })
+    )
     expect(result.ok && result.entry.picks).toEqual({ q1: 60, s2: 60 })
   })
 })
