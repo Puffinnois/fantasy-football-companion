@@ -63,6 +63,14 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('LineupScreen', () => {
+  it('opens on the week it is given', async () => {
+    weekMock.mockResolvedValue(lineupWeek())
+    render(<LineupScreen dataVersion={0} initialWeek={15} />)
+    await screen.findByText('This is already your best lineup.')
+    expect(weekMock.mock.calls).toEqual([[{ season: 2026, week: 15 }]])
+    expect(screen.getByLabelText('Week').textContent).toBe('Week 15')
+  })
+
   it('loads the current week with the scoreboard and the optimal state', async () => {
     weekMock.mockResolvedValue(lineupWeek())
     render(<LineupScreen dataVersion={0} />)

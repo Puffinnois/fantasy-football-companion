@@ -55,6 +55,23 @@ export function weeksLabel(weeks: number[]): string {
   return weeks.length === 1 ? `Week ${weeks[0]}` : `Weeks ${weeks[0]}–${weeks[weeks.length - 1]}`
 }
 
+/** The week of a match the Lineup screen opens on: the current one, else the nearest. */
+export function lineupWeek(weeks: number[], nflWeek: number): number {
+  return Math.min(Math.max(...weeks), Math.max(Math.min(...weeks), nflWeek))
+}
+
+/** Below this the text of a saved picture gets hard to read (13.5 px names at about 10 px). */
+export const READABLE_SCALE = 0.75
+
+/** How much a bracket shrinks to fit the room; it is never enlarged. */
+export function imageScale(
+  drawn: { width: number; height: number },
+  room: { width: number; height: number }
+): number {
+  if (drawn.width <= 0 || drawn.height <= 0 || room.width <= 0 || room.height <= 0) return 1
+  return Math.min(1, room.width / drawn.width, room.height / drawn.height)
+}
+
 export function sectionRounds(
   bracket: Pick<Bracket, 'rounds'>,
   section: BracketSection

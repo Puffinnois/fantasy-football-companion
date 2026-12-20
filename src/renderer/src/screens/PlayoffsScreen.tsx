@@ -9,6 +9,7 @@ import {
   ToneChip
 } from '@/components/edition'
 import { api } from '@/lib/api'
+import { captureWindow } from '@/lib/dev/capture'
 import { useNoteContext } from '@/lib/dev/noteContext'
 import { errorMessage } from '@/lib/format'
 import {
@@ -38,7 +39,9 @@ import {
   champion,
   currentRoundLabel,
   hasFinalRound,
+  imageScale,
   NEW_BRACKET,
+  READABLE_SCALE,
   screenState,
   sectionRounds,
   teamName
@@ -74,6 +77,7 @@ const PANELS: { key: Panel; label: string }[] = [
 ]
 /** A pause in editing before the draft is built again. */
 const PREVIEW_DELAY = 200
+/** Paper around a saved picture: the p-4 of the area while it is captured. */
 const IMAGE_MARGIN = 16
 
 /** Something main answered for `key`; another key means it is out of date. */
@@ -83,12 +87,9 @@ interface Keyed<T> {
   error: string | null
 }
 
-const frame = (): Promise<void> =>
-  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-
 interface PlayoffsScreenProps {
   dataVersion: number
-  onOpenLineup?: () => void
+  onOpenLineup?: (week: number) => void
 }
 
 /** Playoffs spec §9: the bracket, its customiser and the bracket challenge. */
@@ -125,7 +126,6 @@ export function PlayoffsScreen({
   const [odds, setOdds] = useState<Keyed<TeamOdds[]> | null>(null)
 
   const [capturing, setCapturing] = useState(false)
-  const areaRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -550,35 +550,39 @@ export function PlayoffsScreen({
     }
   }
 
-  /** The panels step aside and the bracket shrinks to fit, so the picture holds all of it. */
+  /**
+   * The bracket takes the whole window while it is captured, at full size when that fits. Only
+   * what the window shows can be captured, so a bracket larger than it still has to shrink.
+   */
   async function saveImage(): Promise<void> {
     setError(null)
     setNotice(null)
     flushSync(() => setCapturing(true))
     const content = contentRef.current
     try {
-      const area = areaRef.current
-      if (!area || !content) return
-      area.scrollTo?.(0, 0)
-      const scale = Math.min(
-        1,
-        area.clientWidth / Math.max(1, content.scrollWidth),
-        area.clientHeight / Math.max(1, content.scrollHeight)
-      )
-      if (scale > 0 && scale < 1) content.style.zoom = String(scale)
-      await frame()
-      const rect = area.getBoundingClientRect()
-      const drawn = content.getBoundingClientRect()
-      // Only as much of the area as the bracket fills, with a little paper around it.
-      const fit = (whole: number, used: number): number =>
-        Math.round(used > 0 ? Math.min(whole, used + IMAGE_MARGIN) : whole)
-      const path = await api.playoffs.saveImage({
-        x: Math.round(rect.x),
-        y: Math.round(rect.y),
-        width: fit(rect.width, drawn.width),
-        height: fit(rect.height, drawn.height)
+      if (!content) return
+      const room = { width: window.innerWidth, height: window.innerHeight }
+      const full = content.getBoundingClientRect()
+      const scale = imageScale(full, {
+        width: room.width - 2 * IMAGE_MARGIN,
+        height: room.height - 2 * IMAGE_MARGIN
       })
-      if (path !== null) setNotice(`Saved to ${path}`)
+      if (scale < 1) content.style.zoom = String(scale)
+      const size = (whole: number, used: number): number =>
+        Math.min(whole, Math.ceil(used * scale) + 2 * IMAGE_MARGIN)
+      const rect = {
+        x: 0,
+        y: 0,
+        width: size(room.width, full.width),
+        height: size(room.height, full.height)
+      }
+      const path = await captureWindow(async () => (await api.playoffs.saveImage(rect)) ?? '')
+      if (path !== '')
+        setNotice(
+          scale < READABLE_SCALE
+            ? `Saved to ${path}. For larger text, enlarge the window and save again.`
+            : `Saved to ${path}`
+        )
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -839,16 +843,17 @@ export function PlayoffsScreen({
             />
           )}
           <div
-            ref={areaRef}
             data-testid="bracket-area"
             className={cn(
-              'min-w-0 flex-1 overflow-auto bg-paper pr-7 pb-6',
-              oddsOn && stored && 'pl-5'
+              capturing
+                ? 'fixed inset-0 z-[60] overflow-hidden bg-paper p-4'
+                : 'min-w-0 flex-1 overflow-auto pr-7 pb-6',
+              oddsOn && stored && !capturing && 'pl-5'
             )}
           >
             <div ref={contentRef} className={cn('w-max', !capturing && 'min-w-full')}>
               {capturing && (
-                <div className="ed-kicker pt-4">
+                <div className="ed-kicker">
                   {[league, overview.season, view?.bracket.name].filter(Boolean).join(' · ')}
                 </div>
               )}
@@ -866,7 +871,7 @@ export function PlayoffsScreen({
                   view={shown}
                   teams={teams}
                   section={section_}
-                  selectedMatch={panel === 'match' ? matchId : null}
+                  selectedMatch={panel === 'match' && !capturing ? matchId : null}
                   onSelectMatch={(id) => {
                     setMatchId(id)
                     setPanel('match')
@@ -913,6 +918,7 @@ export function PlayoffsScreen({
                   teams={teams}
                   saved={stored}
                   dataVersion={dataVersion + changes}
+                  nflWeek={overview.nflWeek}
                   onOpenLineup={onOpenLineup}
                 />
               ) : null)}

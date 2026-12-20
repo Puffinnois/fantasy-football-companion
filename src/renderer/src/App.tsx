@@ -63,6 +63,8 @@ export default function App(): React.JSX.Element {
     setFantasyFile(playerId)
     setScreen('players')
   }, [])
+  // Playoffs matchup → Lineup on its week; any other way there opens on the current week.
+  const [lineupWeek, setLineupWeek] = useState<number | null>(null)
   // Spec §9.4: a player file's "Full stats ↗" opens Stats on his dashboard (a defense: its team).
   const [statsFocus, setStatsFocus] = useState<StatsFocus | null>(null)
   const links = useMemo<ProductLinks>(
@@ -97,6 +99,7 @@ export default function App(): React.JSX.Element {
         return
       }
       setProduct('fantasy')
+      setLineupWeek(null)
       const player = data('player').playerId
       if (typeof player === 'string') openPlayer(player)
       else if (SCREENS.includes(context.screen as Screen)) setScreen(context.screen as Screen)
@@ -123,6 +126,7 @@ export default function App(): React.JSX.Element {
       return
     }
     setProduct('fantasy')
+    setLineupWeek(null)
     setScreen(to.screen)
     if (to.screen !== 'players') return
     setFantasyFile(to.playerId)
@@ -235,7 +239,10 @@ export default function App(): React.JSX.Element {
         <div className="flex h-full flex-col">
           <TopNav
             current={screen}
-            onNavigate={setScreen}
+            onNavigate={(to) => {
+              setLineupWeek(null)
+              setScreen(to)
+            }}
             canGoBack={history.canGoBack}
             onBack={goBack}
             hasLeague={hasLeague}
@@ -269,13 +276,21 @@ export default function App(): React.JSX.Element {
             )}
             {screen === 'league' && <LeagueScreen key={dataVersion} onOpenPlayer={openPlayer} />}
             {screen === 'playoffs' && (
-              <PlayoffsScreen dataVersion={dataVersion} onOpenLineup={() => setScreen('lineup')} />
+              <PlayoffsScreen
+                dataVersion={dataVersion}
+                onOpenLineup={(week) => {
+                  setLineupWeek(week)
+                  setScreen('lineup')
+                }}
+              />
             )}
             {screen === 'rules' && <RulesScreen onSaved={bumpData} />}
             {screen === 'players' && (
               <PlayersScreen dataVersion={dataVersion} focus={focus} onFile={setFantasyFile} />
             )}
-            {screen === 'lineup' && <LineupScreen dataVersion={dataVersion} />}
+            {screen === 'lineup' && (
+              <LineupScreen dataVersion={dataVersion} initialWeek={lineupWeek} />
+            )}
             {screen === 'trade' && <TradeScreen dataVersion={dataVersion} />}
             {screen === 'waivers' && <WaiverScreen dataVersion={dataVersion} />}
           </main>

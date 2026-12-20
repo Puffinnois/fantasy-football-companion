@@ -122,11 +122,16 @@ function Range({ p, max }: { p: LineupPlayer; max: number }): React.JSX.Element 
 
 interface LineupScreenProps {
   dataVersion: number
+  /** The week to open on (a Playoffs matchup's); the current one without it. */
+  initialWeek?: number | null
 }
 
-export function LineupScreen({ dataVersion }: LineupScreenProps): React.JSX.Element {
+export function LineupScreen({
+  dataVersion,
+  initialWeek = null
+}: LineupScreenProps): React.JSX.Element {
   const [season, setSeason] = useState<number | null>(null)
-  const [week, setWeek] = useState<number | null>(null)
+  const [week, setWeek] = useState<number | null>(initialWeek)
   const [currentWeek, setCurrentWeek] = useState<number | null>(null)
   const [league, setLeague] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<{ key: string; data: LineupWeek } | null>(null)

@@ -162,8 +162,8 @@ describe('Playoffs: the bracket', () => {
     expect(within(week).getByText('Best lineup')).toBeTruthy()
     expect(within(week).getByText('Did not count')).toBeTruthy()
     expect(screen.getByText(/when a starting slot was empty/)).toBeTruthy()
-    fireEvent.click(button('Open the Lineup screen'))
-    expect(onOpenLineup).toHaveBeenCalled()
+    fireEvent.click(button('Open Lineup on week 15'))
+    expect(onOpenLineup).toHaveBeenCalledWith(15)
   })
 
   it('shows the changes from Sleeper, the week-18 warning, and resets after a question', async () => {
@@ -563,14 +563,41 @@ describe('Playoffs: sharing', () => {
     ])
   })
 
-  it('saves the bracket area as an image', async () => {
-    mock.saveImage.mockResolvedValue('/tmp/bracket.png')
+  /** Draws the bracket `width` by `height`; returns the element that is captured. */
+  function drawnAt(width: number, height: number): HTMLElement {
+    const content = screen.getByTestId('bracket-area').firstElementChild as HTMLElement
+    content.getBoundingClientRect = () => ({ x: 0, y: 0, width, height }) as DOMRect
+    return content
+  }
+
+  it('saves the bracket at full size over the whole window when it fits', async () => {
+    let during = ''
+    mock.saveImage.mockImplementation(() => {
+      const area = screen.getByTestId('bracket-area')
+      during = `${area.className.includes('fixed inset-0')} ${
+        (area.firstElementChild as HTMLElement).style.zoom
+      }`
+      return Promise.resolve('/tmp/bracket.png')
+    })
     open(viewOf(bracketOf(input(4))))
     await card('Team 1 v Team 4')
-    screen.getByTestId('bracket-area').getBoundingClientRect = () =>
-      ({ x: 32.4, y: 210, width: 800, height: 500.2 }) as DOMRect
+    drawnAt(600, 300.5)
     fireEvent.click(button('Save image'))
     expect(await screen.findByText('Saved to /tmp/bracket.png')).toBeTruthy()
-    expect(mock.saveImage).toHaveBeenCalledWith({ x: 32, y: 210, width: 800, height: 500 })
+    expect(mock.saveImage).toHaveBeenCalledWith({ x: 0, y: 0, width: 632, height: 333 })
+    expect(during).toBe('true ')
+    expect(screen.getByTestId('bracket-area').className).not.toContain('fixed')
+  })
+
+  it('shrinks a bracket the window cannot hold, and says how to get larger text', async () => {
+    mock.saveImage.mockResolvedValue('/tmp/bracket.png')
+    open(viewOf(bracketOf(input(16))))
+    await card('Team 1 v Team 16')
+    // jsdom's window is 1024 by 768.
+    const content = drawnAt(1984, 900)
+    fireEvent.click(button('Save image'))
+    expect(await screen.findByText(/enlarge the window/)).toBeTruthy()
+    expect(mock.saveImage).toHaveBeenCalledWith({ x: 0, y: 0, width: 1024, height: 482 })
+    expect(content.style.zoom).toBe('')
   })
 })

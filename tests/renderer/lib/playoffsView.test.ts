@@ -5,7 +5,9 @@ import {
   currentRoundLabel,
   decisionNote,
   hasFinalRound,
+  imageScale,
   lineupRows,
+  lineupWeek,
   myPath,
   oddsRows,
   pct,
@@ -73,6 +75,18 @@ describe('playoffsView', () => {
   it('calls a match projected only when it shows projections', () => {
     const { matches } = viewOf(bracketOf(input(4)), 14).resolved
     expect(matches.map(stateLabel)).toEqual(['Projected', 'Projected', 'Upcoming'])
+  })
+
+  it('opens the Lineup screen on the current week of a match, else the nearest', () => {
+    expect([14, 15, 16, 18].map((w) => lineupWeek([15, 16], w))).toEqual([15, 15, 16, 16])
+  })
+
+  it('shrinks a picture only when it does not fit', () => {
+    const room = { width: 1248, height: 768 }
+    expect(imageScale({ width: 1064, height: 700 }, room)).toBe(1)
+    expect(imageScale({ width: 1064, height: 960 }, room)).toBe(0.8)
+    expect(imageScale({ width: 2496, height: 100 }, room)).toBe(0.5)
+    expect(imageScale({ width: 0, height: 0 }, room)).toBe(1)
   })
 
   it('says what stands in for an unknown team', () => {
