@@ -14,7 +14,7 @@ export const SYNC_SOURCE_GROUPS: SyncSourceGroup[] = [
     key: 'league',
     label: 'Sleeper league',
     what: 'Rosters, matchups and league settings',
-    prefixes: ['sleeper:league', 'sleeper:rules', 'sleeper:matchups:']
+    prefixes: ['sleeper:league', 'sleeper:rules', 'sleeper:matchups:', 'sleeper:bracket:']
   },
   {
     key: 'players',

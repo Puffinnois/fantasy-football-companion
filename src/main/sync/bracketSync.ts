@@ -44,20 +44,20 @@ export function standingsFromTeams(db: Db, leagueId: string): StandingRow[] {
 /**
  * Playoffs spec §3.2: from one week before the playoffs on, every refresh stores both Sleeper
  * brackets as the active league's Sleeper bracket. An empty answer means Sleeper has not published
- * it yet: the step is `skipped` and a stored bracket stays. Never throws.
+ * it yet: the step is `skipped` and a stored bracket stays. Before that week, or without playoffs,
+ * there is no step at all: Setup shows the league group's latest entry, and a daily "too early"
+ * would hide the matchups result. A failed fetch is one `error` row.
  */
 export async function refreshBracket(deps: SyncDeps): Promise<SyncResult> {
   const leagueId = getSetting(deps.db, SETTING_ACTIVE_LEAGUE)
   if (!leagueId) return { steps: [] }
   const state = getNflState(deps.db)
   const season = Number(state?.season)
+  const settings = sleeperSettings(deps.db, leagueId)
+  const start = settings?.playoffStartWeek
+  if (!state || Number.isNaN(season) || !settings || !start) return { steps: [] }
+  if (state.seasonType !== 'post' && state.week < start - 1) return { steps: [] }
   const entry = await runStep(deps, sourceBracket(season), 0, true, async () => {
-    if (!state || Number.isNaN(season)) throw new SkipStep('NFL state unknown')
-    const settings = sleeperSettings(deps.db, leagueId)
-    const start = settings?.playoffStartWeek
-    if (!settings || !start) throw new SkipStep('the league has no playoffs')
-    if (state.seasonType !== 'post' && state.week < start - 1)
-      throw new SkipStep(`playoffs start in week ${start}`)
     const [winners, losers] = await Promise.all([
       deps.sleeper.getWinnersBracket(leagueId),
       deps.sleeper.getLosersBracket(leagueId)

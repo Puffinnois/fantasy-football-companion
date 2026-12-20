@@ -73,9 +73,17 @@ describe('refreshAll / importAll', () => {
       refreshedSources.indexOf('nflverse:crosswalk')
     )
     expect(sources).toContain('sleeper:stats:2026:2')
-    // The bracket step follows the Sleeper steps on both paths; week 2 is too early to fetch it.
-    for (const list of [sources, refreshedSources])
-      expect(list.indexOf('sleeper:bracket:2026')).toBeGreaterThan(list.indexOf('sleeper:league'))
-    expect(sleeper.getWinnersBracket).not.toHaveBeenCalled()
+    // Week 2 is too early for the playoff bracket.
+    expect([...sources, ...refreshedSources]).not.toContain('sleeper:bracket:2026')
+  })
+
+  it('syncs the playoff bracket after the Sleeper steps, on import and on refresh', async () => {
+    vi.mocked(sleeper.getNflState).mockResolvedValue({ ...fx.nflState, week: 15, display_week: 15 })
+    for (const run of [importAll(deps(), 'L1', 'u1'), null]) {
+      const steps = (await (run ?? refreshAll(deps()))).steps
+      const at = (source: string): number => steps.findIndex((s) => s.source === source)
+      expect(at('sleeper:bracket:2026')).toBeGreaterThan(at('sleeper:matchups:2026'))
+      expect(steps[at('sleeper:bracket:2026')].message).toBe('bracket not published yet')
+    }
   })
 })

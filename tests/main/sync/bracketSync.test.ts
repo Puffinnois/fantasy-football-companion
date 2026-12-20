@@ -66,7 +66,7 @@ describe('refreshBracket', () => {
 
   it('fetches from one week before the playoffs, and in the NFL postseason', async () => {
     atWeek(13)
-    expect(await run()).toMatchObject({ status: 'skipped', message: 'playoffs start in week 15' })
+    expect(await run()).toBeUndefined()
     expect(winners).not.toHaveBeenCalled()
     atWeek(14)
     expect((await run()).status).toBe('ok')
@@ -100,15 +100,12 @@ describe('refreshBracket', () => {
     })
   })
 
-  it('skips a league without playoffs, logs a failure, and does nothing without a league', async () => {
+  it('logs a failure, and has no step without playoffs or without a league', async () => {
     winners.mockRejectedValue(new Error('Sleeper 503'))
     expect(await run()).toMatchObject({ status: 'error', message: 'Sleeper 503' })
     const settings = { num_teams: 2 }
     upsertLeague(db, mapLeague({ ...fx.league, settings }, TS), TS)
-    expect(await run()).toMatchObject({
-      status: 'skipped',
-      message: 'the league has no playoffs'
-    })
+    expect(await run()).toBeUndefined()
     setSetting(db, SETTING_ACTIVE_LEAGUE, '')
     expect(await run()).toBeUndefined()
   })
