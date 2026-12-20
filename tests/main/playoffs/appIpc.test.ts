@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invalidateCaches, registerIpcHandlers, type AppContext } from '@main/ipc/handlers'
 import { IPC } from '@shared/ipc'
-import type { PlayoffsApi } from '@shared/playoffsApi'
+import type { PlayoffsApi, PlayoffsOnlineApi } from '@shared/playoffsApi'
 import { four, seedPlayoffs, setWeek } from './appFixture'
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown
@@ -16,6 +16,7 @@ const electron = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/downloads', getVersion: () => '0' },
+  safeStorage: { isEncryptionAvailable: () => false },
   BrowserWindow: { fromWebContents: () => null },
   dialog: { showSaveDialog: electron.save },
   ipcMain: {
@@ -32,7 +33,8 @@ vi.mock('@main/playoffs/odds', () => ({
 }))
 
 /** Every method of the contract, so that a new one without a handler fails to compile or here. */
-const METHODS: Record<keyof PlayoffsApi, string> = {
+type Screen = Omit<PlayoffsApi, 'online'>
+const METHODS: Record<keyof Screen, string> = {
   overview: IPC.playoffsOverview,
   bracket: IPC.playoffsBracket,
   matchDetail: IPC.playoffsMatchDetail,
@@ -55,15 +57,32 @@ const METHODS: Record<keyof PlayoffsApi, string> = {
   saveImage: IPC.playoffsSaveImage
 }
 
+const ONLINE: Record<keyof PlayoffsOnlineApi, string> = {
+  state: IPC.playoffsOnlineState,
+  signInStart: IPC.playoffsOnlineSignInStart,
+  signInCheck: IPC.playoffsOnlineSignInCheck,
+  joinClaim: IPC.playoffsOnlineJoinClaim,
+  signOut: IPC.playoffsOnlineSignOut,
+  publish: IPC.playoffsOnlinePublish,
+  settings: IPC.playoffsOnlineSettings,
+  claimUndo: IPC.playoffsOnlineClaimUndo,
+  leagueDelete: IPC.playoffsOnlineLeagueDelete,
+  discover: IPC.playoffsOnlineDiscover,
+  importPublished: IPC.playoffsOnlineImportPublished,
+  entrySave: IPC.playoffsOnlineEntrySave,
+  entryLock: IPC.playoffsOnlineEntryLock,
+  sync: IPC.playoffsOnlineSync
+}
+
 let db: AppContext['db']
 
 /** Calls a method as the screen does: by channel, with a promise for an answer. */
-async function call<K extends keyof PlayoffsApi>(
+async function call<K extends keyof Screen>(
   method: K,
-  ...args: Parameters<PlayoffsApi[K]>
-): Promise<Awaited<ReturnType<PlayoffsApi[K]>>> {
+  ...args: Parameters<Screen[K]>
+): Promise<Awaited<ReturnType<Screen[K]>>> {
   const handler = electron.handlers.get(METHODS[method]) as Handler
-  return (await handler({ sender }, ...args)) as Awaited<ReturnType<PlayoffsApi[K]>>
+  return (await handler({ sender }, ...args)) as Awaited<ReturnType<Screen[K]>>
 }
 
 const image = { isEmpty: () => false, toPNG: () => Buffer.from('png') }
@@ -138,6 +157,20 @@ describe('playoffs handlers', () => {
     expect((await call('overview')).nflWeek).toBe(15)
     invalidateCaches()
     expect((await call('overview')).nflWeek).toBe(16)
+  })
+})
+
+describe('online handlers', () => {
+  it('answer "not configured" until the app has a service address', async () => {
+    const { state, ...methods } = ONLINE
+    const ask = (channel: string, ...args: unknown[]): unknown =>
+      (electron.handlers.get(channel) as Handler)({ sender }, ...args)
+    expect(await ask(state, null)).toMatchObject({ configured: false, signedIn: false })
+    for (const channel of Object.values(methods))
+      expect(await ask(channel, '', {}), channel).toMatchObject({
+        ok: false,
+        error: { code: 'not_configured' }
+      })
   })
 })
 
