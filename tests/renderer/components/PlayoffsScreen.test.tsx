@@ -9,6 +9,7 @@ import {
   contestOf,
   entryOf,
   input,
+  onlineOf,
   overviewOf,
   settingsOf,
   viewOf
@@ -37,7 +38,8 @@ vi.mock('@/lib/api', () => ({
       entryRemove: vi.fn(),
       exportCode: vi.fn(),
       importCode: vi.fn(),
-      saveImage: vi.fn()
+      saveImage: vi.fn(),
+      online: { state: vi.fn() }
     }
   }
 }))
@@ -69,6 +71,7 @@ beforeEach(() => {
   mock.preview.mockImplementation((i: NewBracketInput) =>
     Promise.resolve(viewOf(bracketOf(i, { id: 'preview' })))
   )
+  vi.mocked(api.playoffs.online.state).mockResolvedValue(onlineOf({ configured: false }))
   mock.remove.mockResolvedValue()
   mock.setOfficial.mockResolvedValue()
   mock.challengeRemove.mockResolvedValue()
