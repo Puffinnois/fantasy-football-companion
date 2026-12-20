@@ -12,7 +12,9 @@
     "noFallthroughCasesInSwitch": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // Only the tests use it, to publish what the app's own generator makes.
+    "paths": { "@shared/*": ["../src/shared/*"], "@main/*": ["../src/main/*"] }
   },
   "include": ["src/**/*", "test/**/*", "vitest.config.ts"]
 }
