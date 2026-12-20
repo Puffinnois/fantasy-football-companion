@@ -37,6 +37,8 @@ function fakeClient(overrides: Partial<SleeperClient> = {}): SleeperClient {
     ),
     getStats: vi.fn(async () => []),
     getMatchups: vi.fn(async (_leagueId: string, week: number) => fx.matchups(week)),
+    getWinnersBracket: vi.fn(async () => []),
+    getLosersBracket: vi.fn(async () => []),
     getTrendingAdds: vi.fn(async () => []),
     ...overrides
   }

@@ -24,6 +24,8 @@ describe('refreshAll / importAll', () => {
     getProjections: vi.fn(async () => []),
     getStats: vi.fn(async () => []),
     getMatchups: vi.fn(async () => []),
+    getWinnersBracket: vi.fn(async () => []),
+    getLosersBracket: vi.fn(async () => []),
     getTrendingAdds: vi.fn(async () => [{ player_id: '4866', count: 12 }])
   }
   const nflverse: NflverseClient = {
@@ -71,5 +73,9 @@ describe('refreshAll / importAll', () => {
       refreshedSources.indexOf('nflverse:crosswalk')
     )
     expect(sources).toContain('sleeper:stats:2026:2')
+    // The bracket step follows the Sleeper steps on both paths; week 2 is too early to fetch it.
+    for (const list of [sources, refreshedSources])
+      expect(list.indexOf('sleeper:bracket:2026')).toBeGreaterThan(list.indexOf('sleeper:league'))
+    expect(sleeper.getWinnersBracket).not.toHaveBeenCalled()
   })
 })
